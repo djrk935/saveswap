@@ -3,6 +3,7 @@ package dev.saveswap.app.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -25,6 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -87,6 +94,8 @@ fun ListRow(
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
+    /** For a row without [onClick] that the D-pad must still reach (text below the last action), so the list scrolls to it. */
+    focusable: Boolean = false,
 ) {
     val body: @Composable () -> Unit = {
         Row(
@@ -121,7 +130,61 @@ fun ListRow(
             contentColor = Palette.Ink,
         ) { body() }
     } else {
-        Surface(modifier.fillMaxWidth(), shape = Corner, color = Palette.Surface1, contentColor = Palette.Ink) { body() }
+        val reach = if (focusable) modifier.focusRing().focusable() else modifier
+        Surface(reach.fillMaxWidth(), shape = Corner, color = Palette.Surface1, contentColor = Palette.Ink) { body() }
+    }
+}
+
+/** How a [ToggleRow] shows its state: a switch for a setting, a checkbox for a statement the user confirms. */
+enum class ToggleKind { SWITCH, CHECKBOX }
+
+/**
+ * A row the user turns on or off. The whole row is one focusable and A toggles it. A setting ("Write through
+ * unchecked routes") takes a switch at the end; a statement the user confirms ("Eden is closed") takes a checkbox
+ * at the start.
+ */
+@Composable
+fun ToggleRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    supporting: String? = null,
+    enabled: Boolean = true,
+    kind: ToggleKind = ToggleKind.SWITCH,
+) {
+    Surface(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier
+            .semantics { role = if (kind == ToggleKind.SWITCH) Role.Switch else Role.Checkbox }
+            .focusRing()
+            .fillMaxWidth(),
+        enabled = enabled,
+        shape = Corner,
+        color = Palette.Surface1,
+        contentColor = Palette.Ink,
+    ) {
+        Row(
+            Modifier.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (kind == ToggleKind.CHECKBOX) Checkbox(checked, onCheckedChange = null, enabled = enabled)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = if (enabled) Palette.Ink else Palette.Ink2)
+                if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink2)
+            }
+            if (kind == ToggleKind.SWITCH) {
+                // The default unchecked thumb is hairline grey on a dark track, too faint to read the state.
+                Switch(
+                    checked,
+                    onCheckedChange = null,
+                    enabled = enabled,
+                    colors = SwitchDefaults.colors(uncheckedThumbColor = Palette.Ink2, uncheckedBorderColor = Palette.Ink2),
+                )
+            }
+        }
     }
 }
 

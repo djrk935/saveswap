@@ -24,6 +24,14 @@ class Prefs(context: Context) {
     fun removePickedFolder(emulatorKey: String, path: String) =
         sp.edit { putStringSet("folders:$emulatorKey", pickedFolders(emulatorKey).toSet() - path) }
 
+    /**
+     * Saves found the last time an emulator's list was read ([InstalledEmulator.key]). Home shows this instead of
+     * listing through a provider, which would start the emulator's own process (design §5.3).
+     */
+    fun saveCount(emulatorKey: String): Int? = sp.getInt("count:$emulatorKey", -1).takeIf { it >= 0 }
+
+    fun setSaveCount(emulatorKey: String, count: Int) = sp.edit { putInt("count:$emulatorKey", count) }
+
     /** The user's name for a game or bottle, keyed by whatever identifies it (design §5.8: "any game: a nickname"). */
     fun nickname(id: String): String? = sp.getString("nick:$id", null)
 

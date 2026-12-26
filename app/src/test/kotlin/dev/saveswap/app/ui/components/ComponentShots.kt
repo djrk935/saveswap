@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,14 @@ class ComponentShots : ShotTest() {
 
     @Test
     fun ticketTorn() = shoot("components-ticket-torn") { TicketGallery(torn = true) }
+
+    /** Toggle rows on and off, one focused through the D-pad as A would toggle it. */
+    @Test
+    fun toggleFocus() = shoot("components-toggle-focus", keyboard = true, act = {
+        compose.onAllNodesWithText("Eden is closed")[0].requestFocus()
+        compose.onAllNodesWithText("Eden is closed")[0].assertIsFocused()
+    }) { ToggleGallery() }
+
 }
 
 @Composable
@@ -86,6 +95,19 @@ private fun ListGallery() {
                     tone = Tone.MARIGOLD,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ToggleGallery() {
+    ShellFrame(title = "Settings", subtitle = null, selected = Section.SETTINGS, onSelect = {}, onBack = null) {
+        ScreenColumn {
+            ToggleRow("Write through unchecked routes", checked = true, onCheckedChange = {}, supporting = "Every write is still backed up first.")
+            ToggleRow("Write through unchecked routes", checked = false, onCheckedChange = {}, supporting = "Off: unchecked routes only read and export.")
+            ToggleRow("Eden is closed", checked = false, onCheckedChange = {}, kind = ToggleKind.CHECKBOX)
+            ToggleRow("Eden is closed", checked = true, onCheckedChange = {}, kind = ToggleKind.CHECKBOX)
+            ListRow("Ryujinx", onClick = null, supporting = "Right-click the game › Open User Save Directory", focusable = true)
         }
     }
 }

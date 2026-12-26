@@ -30,7 +30,9 @@ const val THOR_LARGE = "w960dp-h540dp-land-xhdpi"
  * `@Config(qualifiers = THOR_LARGE)` renders at the other size. [shoot] writes app/build/screens/<name>-<width>dp.png
  * for review. Screens render through their stateless composable with sample data, inside ShellFrame. [act] runs
  * after the first frame and before the capture (move focus, open a dialog). With [keyboard], Compose is in the
- * D-pad's input mode, so clickables take focus and the focus ring can be shown.
+ * D-pad's input mode, so clickables take focus and the focus ring can be shown. A dialog is its own window: the
+ * shot holds only the dialog, on white. A text field inside a dialog never lets Robolectric idle, so such a dialog
+ * can't be shot; shoot the screen behind it.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

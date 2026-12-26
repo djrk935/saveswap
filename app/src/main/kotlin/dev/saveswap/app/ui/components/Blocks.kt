@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -24,13 +26,19 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -243,6 +251,53 @@ fun ConfirmDialog(
         dismissButton = { QuietButton(dismiss, onDismiss, if (danger) Modifier.initialFocus() else Modifier) },
         title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
         text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
+        shape = Corner,
+        containerColor = Palette.Surface2,
+        titleContentColor = Palette.Ink,
+        textContentColor = Palette.Ink2,
+    )
+}
+
+/**
+ * Asks for one line of text (a nickname, a title ID). [validate] says why the text can't be used, shown under the
+ * field once something is typed, or returns null. Done on the keyboard confirms. [onConfirm] gets the text trimmed.
+ */
+@Composable
+fun TextDialog(
+    title: String,
+    label: String,
+    initial: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+    body: String? = null,
+    confirm: String = "Save",
+    dismiss: String = "Cancel",
+    validate: (String) -> String? = { null },
+) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    val problem = validate(text.trim())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { PrimaryButton(confirm, { onConfirm(text.trim()) }, enabled = problem == null) },
+        dismissButton = { QuietButton(dismiss, onDismiss) },
+        title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth().initialFocus(),
+                    label = { Text(label) },
+                    supportingText = problem?.takeIf { text.isNotBlank() }?.let { { Text(it) } },
+                    isError = problem != null && text.isNotBlank(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (problem == null) onConfirm(text.trim()) }),
+                    shape = Corner,
+                )
+            }
+        },
         shape = Corner,
         containerColor = Palette.Surface2,
         titleContentColor = Palette.Ink,
