@@ -239,6 +239,22 @@ class BackupStore(val saveSwapDir: File, private val clock: Clock) {
     }
 
     /**
+     * The newest backup by the time in its name, with only its own manifest read: for a summary that needs one
+     * backup, where [list] would read every manifest. Zips named another way, and links, are skipped.
+     */
+    fun newest(): BackupInfo? {
+        val (emulator, unit, zip) = folders(backupsDir).asSequence()
+            .flatMap { emulator -> folders(emulator).asSequence().map { emulator to it } }
+            .flatMap { (emulator, unit) -> unit.listFiles().orEmpty().asSequence().map { Triple(emulator, unit, it) } }
+            .filter { (_, _, zip) -> zip.isFile && !Files.isSymbolicLink(zip.toPath()) }
+            .mapNotNull { place -> NAME.matchEntire(place.third.name)?.let { place to it } }
+            // The stamp is fixed-width, so its text sorts by time; a "-2" suffix is the later of one second.
+            .maxWithOrNull(compareBy({ it.second.groupValues[1] }, { it.second.groupValues[2].toIntOrNull() ?: 1 }))
+            ?.first ?: return null
+        return info(zip, emulator, unit)
+    }
+
+    /**
      * Zips [target]'s unit into "Exports/<emulator id>-<unit id>-<yyyy-MM-dd_HH-mm-ss>.zip" (design §5.7), which is
      * how a Thor save goes back to the PC: a FOLDER unit as a folder named like the unit, a FILE or CARD unit as the
      * file itself, no manifest. A unit holding a link or special file is refused, like a backup: leaving it out would

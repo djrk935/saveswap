@@ -217,8 +217,11 @@ class AddSaveModel(app: AppContext, val opened: Opened, val root: DataRootView) 
             try {
                 val target = engine.addTarget(opened, root, rule, key, choices)
                 val planned = engine.plan(source, target, rule.converters, systemOf(rule))
-                // Left meanwhile (another section): the ticket would open on the wrong stack.
-                if (nav.current !== this@AddSaveModel) return@launch
+                // Left meanwhile (another section): the ticket would open on the wrong stack. The pick stays.
+                if (nav.current !== this@AddSaveModel) {
+                    refusal = Refusal("Check $name again", "You left this screen while SaveSwap checked it. Continue checks it again.")
+                    return@launch
+                }
                 val profile = choices["profile"]?.let { p -> profiles.firstOrNull { it.value.equals(p, ignoreCase = true) }?.label }
                 val write = WriteJob.Write(
                     opened = opened,
@@ -234,7 +237,8 @@ class AddSaveModel(app: AppContext, val opened: Opened, val root: DataRootView) 
                 )
                 staged = null // the ticket closes it now
                 clearPick()
-                nav.push(ApplyModel(app, write))
+                // The form is spent (the pick went to the ticket), so Back from the ticket goes to the emulator's list.
+                nav.replace(ApplyModel(app, write))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -479,7 +483,7 @@ internal fun AddSaveScreen(
     val noteLeads = writable && ui.refusal == null && ui.note != null
     val formLeads = writable && ui.refusal == null && ui.note == null
     ScreenColumn {
-        ui.block?.let { BlockNotice(it, emulator, onTurnOn, lead = Modifier.initialFocus()) }
+        ui.block?.let { BlockNotice(it, emulator, onTurnOn, modifier = Modifier.initialFocus()) }
         ui.refusal?.let { Notice(it.title, Modifier.initialFocusIf(refusalLeads).focusRing().focusable(), body = it.reason, tone = Tone.RED) }
         ui.note?.let { Notice("Only a device save", Modifier.initialFocusIf(noteLeads).focusRing().focusable(), body = it) }
         if (ui.kinds.isNotEmpty()) {
@@ -495,7 +499,7 @@ internal fun AddSaveScreen(
                 color = Palette.Ink2,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PickButtons(onPickFile, onPickFolder, enabled = writable, lead = Modifier.initialFocusIf(formLeads))
+                PickButtons(onPickFile, onPickFolder, enabled = writable, modifier = Modifier.initialFocusIf(formLeads))
             }
         } else {
             ListRow(

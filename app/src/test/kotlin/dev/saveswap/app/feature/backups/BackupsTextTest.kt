@@ -114,13 +114,13 @@ class BackupsTextTest {
 
     @Test
     fun profilesFoundInBothSwitchLayouts() {
-        val dayan = EdenProfile(0, ByteArray(16) { (it + 1).toByte() }, "Dayan")
-        assertEquals("Dayan", profileName("nand/user/save/0000000000000000/100F0E0D0C0B0A090807060504030201/0100F2C0115B6000", listOf(dayan)))
-        assertEquals("Dayan", profileName("nand/user/save/0000000000000000/100f0e0d0c0b0a090807060504030201/0100F2C0115B6000", listOf(dayan)))
-        assertEquals("Dayan", profileName("nand/user/save/account/0102030405060708090a0b0c0d0e0f10/0100F2C0115B6000/0", listOf(dayan)))
-        assertNull(profileName("nand/user/save/0000000000000000/FFFF/0100F2C0115B6000", listOf(dayan)))
+        val player = EdenProfile(0, ByteArray(16) { (it + 1).toByte() }, "Player")
+        assertEquals("Player", profileName("nand/user/save/0000000000000000/100F0E0D0C0B0A090807060504030201/0100F2C0115B6000", listOf(player)))
+        assertEquals("Player", profileName("nand/user/save/0000000000000000/100f0e0d0c0b0a090807060504030201/0100F2C0115B6000", listOf(player)))
+        assertEquals("Player", profileName("nand/user/save/account/0102030405060708090a0b0c0d0e0f10/0100F2C0115B6000/0", listOf(player)))
+        assertNull(profileName("nand/user/save/0000000000000000/FFFF/0100F2C0115B6000", listOf(player)))
         assertNull(profileName("PSP/SAVEDATA/ULUS10041", null))
-        assertEquals("Eden › Dayan › Zelda", restoreLabel("Eden", "Dayan", "Zelda"))
+        assertEquals("Eden › Player › Zelda", restoreLabel("Eden", "Player", "Zelda"))
         assertEquals("Eden › Zelda", restoreLabel("Eden", null, "Zelda"))
         assertEquals("0100F2C0115B6000 · nand/x", restoreDetail("0100F2C0115B6000", "nand/x"))
         assertEquals("memcards/a.mcd", restoreDetail("", "memcards/a.mcd"))

@@ -44,7 +44,11 @@ import dev.saveswap.core.pipeline.StagedSource
 import dev.saveswap.core.pipeline.Stager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.Closeable
 import java.io.File
 import java.nio.file.Files
 
@@ -73,8 +77,6 @@ class Opened(
     val roots: List<DataRootView>,
     /** For the user: places left out and why. */
     val notes: List<String>,
-    /** Design rule 8: writes may go through this route (checked on a Thor, or the owner allows unchecked routes). */
-    val writable: Boolean,
 ) {
     val name: String get() = emu.entry.displayName
 }
@@ -132,7 +134,7 @@ class Engine(private val context: Context) {
         if (opened.isEmpty()) notes += "None of $name's folders exist yet. Start $name once, then come back."
         val internal = if (AllFilesAccess.isGranted()) AllFilesAccess.vfs(RelPath.ROOT, "Internal storage") else null
         val roots = opened.mapNotNull { dataRoot(emu, it, internal, notes) }
-        Opened(emu, state, roots, notes, canWrite(state.route))
+        Opened(emu, state, roots, notes)
     }
 
     private fun notReady(name: String, state: RouteState): String = when (state.status) {
@@ -217,13 +219,13 @@ class Engine(private val context: Context) {
     // ---- Picks -----------------------------------------------------------------------------------------------
 
     /** Copies a picked file or zip into the cache, checked (design rule 5). Close the result when done with it. */
-    suspend fun stageFile(uri: Uri): StagedSource = withContext(Dispatchers.IO) {
+    suspend fun stageFile(uri: Uri): StagedSource = staged {
         val doc = Pickers.singleDocument(context.contentResolver, uri)
         stager.stage(doc, doc.path, doc.displayName)
     }
 
     /** Copies a picked folder (a tree from the system picker) into the cache, checked. Close it when done. */
-    suspend fun stageFolder(tree: Uri): StagedSource = withContext(Dispatchers.IO) {
+    suspend fun stageFolder(tree: Uri): StagedSource = staged {
         val name = treeName(tree)
         stager.stage(DocumentsVfs(context.contentResolver, tree, name), RelPath.ROOT, name)
     }
@@ -243,11 +245,14 @@ class Engine(private val context: Context) {
 
     // ---- Writes ----------------------------------------------------------------------------------------------
 
-    /** Why nothing may be written into [opened] now, for the user; null when writes are allowed. */
+    /**
+     * Why nothing may be written into [opened] now, for the user; null when writes are allowed. Read live, never
+     * kept: the user can change All files access or the unchecked-routes switch while a screen stays open.
+     */
     fun writeBlock(opened: Opened): String? = when {
         !AllFilesAccess.isGranted() ->
             "SaveSwap backs up every save before it changes it, in SaveSwap/Backups on this Thor. Turn on All files access in Settings first."
-        !opened.writable ->
+        !canWrite(opened.route.route) ->
             "SaveSwap hasn't been checked with ${opened.name} on a Thor yet, so here it only reads and exports. " +
                 "To test it, turn on \"Write through unchecked routes\" in Settings. Every write is still backed up first."
         else -> null
@@ -313,6 +318,11 @@ class Engine(private val context: Context) {
         if (AllFilesAccess.isGranted()) pipeline.backups.list() else emptyList()
     }
 
+    /** The newest backup with only its manifest read (Home's stub); null when there is none, or without All files access. */
+    suspend fun newestBackup(): BackupInfo? = withContext(Dispatchers.IO) {
+        if (AllFilesAccess.isGranted()) pipeline.backups.newest() else null
+    }
+
     /** The installed emulator a backup belongs to, from its manifest; null when it isn't installed. */
     fun emulatorOf(backup: BackupInfo, installed: List<InstalledEmulator>): InstalledEmulator? {
         val id = backup.manifest?.emulatorId ?: return null
@@ -331,4 +341,20 @@ class Engine(private val context: Context) {
     suspend fun deleteBackup(file: File): PipelineResult = withContext(Dispatchers.IO) { pipeline.deleteBackup(file) }
 
     suspend fun history(): HistoryRead = withContext(Dispatchers.IO) { pipeline.history.read() }
+}
+
+/**
+ * Runs [stage] on IO to its end and gets its copy back even when the caller was cancelled meanwhile (Back while a
+ * pick is read), to delete it. NonCancellable wraps the switch to IO rather than joining it: a withContext that
+ * changes the dispatcher drops a finished result once its caller is cancelled, which would leave the copy in the cache.
+ */
+internal suspend fun <T : Closeable> staged(stage: () -> T): T {
+    val copy = withContext(NonCancellable) { withContext(Dispatchers.IO) { stage() } }
+    try {
+        currentCoroutineContext().ensureActive()
+    } catch (e: CancellationException) {
+        withContext(NonCancellable) { withContext(Dispatchers.IO) { runCatching { copy.close() } } }
+        throw e
+    }
+    return copy
 }

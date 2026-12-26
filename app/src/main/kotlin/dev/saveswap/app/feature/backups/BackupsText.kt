@@ -131,7 +131,7 @@ internal fun profileName(unitPath: String, profiles: List<EdenProfile>?): String
     return profiles?.firstOrNull { p -> segments.any { it.equals(p.classicFolderName, ignoreCase = true) || it == p.accountFolderName } }?.name
 }
 
-/** Where a restore goes, in names: "Eden › Dayan › The Legend of Zelda: TotK". */
+/** Where a restore goes, in names: "Eden › Player › The Legend of Zelda: TotK". */
 internal fun restoreLabel(emulator: String, profile: String?, game: String): String = listOfNotNull(emulator, profile, game).joinToString(" › ")
 
 /** Where a restore goes, in ids: "<game key> · <unit path>". */

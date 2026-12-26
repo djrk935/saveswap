@@ -125,7 +125,7 @@ private fun TicketGallery(torn: Boolean) {
             Ticket(
                 fields = listOf(
                     TicketField("FROM", "0100F2C0115B6000.zip", "Ryujinx save · 14 files · 12.6 MB"),
-                    TicketField("TO", "Eden › Dayan › Tears of the Kingdom", "0100F2C0115B6000 · nand/user/save/0000000000000000"),
+                    TicketField("TO", "Eden › Player › Tears of the Kingdom", "0100F2C0115B6000 · nand/user/save/0000000000000000"),
                 ),
                 stub = if (torn) {
                     StubInfo("SaveSwap/Backups/eden/0100F2C0115B6000-1a2b3c4d", serial = "21:14", date = "Dec 25, 2026")

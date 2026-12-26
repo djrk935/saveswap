@@ -38,6 +38,7 @@ internal fun ludusaviRow(game: LudusaviGame, fallback: String): ChoiceRow {
     val name = ludusaviName(game, fallback)
     val mapping = game.mapping ?: return ChoiceRow(game.folder.value, name, null, problem = game.problem ?: "This backup can't be read")
     val state = mapping.newestState()
+    if (state.files.isEmpty()) return ChoiceRow(game.folder.value, name, null, problem = "This backup has no files")
     val date = state.time?.let(::ludusaviMillis)?.let(Format::date) ?: "?"
     return ChoiceRow(game.folder.value, name, null, meta = listOf(date, Format.count(state.files.size, "file")))
 }

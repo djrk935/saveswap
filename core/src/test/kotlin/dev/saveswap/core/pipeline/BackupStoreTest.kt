@@ -252,6 +252,25 @@ class BackupStoreTest {
     }
 
     @Test
+    fun newestIsTheListsFirstWithOnlyItsManifestRead() {
+        assertNull(store.newest())
+        file("a/x", byteArrayOf(1))
+        file("b/y", byteArrayOf(2))
+        store.backUp(Target(vfs, "eden", UnitKind.FOLDER, p("a"), true, "A"), overwrite(p("a/x")), null)
+        clock.now = clock.now.plusSeconds(60)
+        val tb = Target(vfs, "dolphin", UnitKind.FOLDER, p("b"), true, "B")
+        val second = store.backUp(tb, overwrite(p("b/y")), null)
+        val sameSecond = store.backUp(tb, overwrite(p("b/y")), null) // "-2": the later of the two
+        File(second.file.parentFile, "junk.zip").writeText("junk") // no time in its name: never the newest
+
+        val newest = assertNotNull(store.newest())
+        assertEquals(sameSecond.file, newest.file)
+        assertEquals("dolphin", newest.emulatorId)
+        assertNotNull(newest.manifest)
+        assertEquals(store.list().first().file, newest.file)
+    }
+
+    @Test
     fun aManifestTimeOutOfRangeSortsLastInsteadOfBreakingTheList() {
         file("a/x", byteArrayOf(1))
         val real = store.backUp(Target(vfs, "eden", UnitKind.FOLDER, p("a"), true, "A"), overwrite(p("a/x")), null)

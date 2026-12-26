@@ -51,6 +51,9 @@ abstract class Dest(protected val app: AppContext) {
     /** A second line under the title, or null. */
     open val subtitle: String? get() = null
 
+    /** True while the screen must stay (a write runs): B and the back arrow do nothing, and the rail can't pop it. */
+    open val holdsBack: Boolean get() = false
+
     /** Work this screen started. Runs on the main thread; switch to Dispatchers.IO for files. */
     protected val scope: CoroutineScope =
         CoroutineScope(SupervisorJob(app.scope.coroutineContext[Job]) + Dispatchers.Main.immediate)
@@ -132,10 +135,11 @@ class Nav(private val root: (Section) -> Dest) {
         return false
     }
 
-    /** A rail item: switches to [section], or returns to its root when it is already selected. */
+    /** A rail item: switches to [section], or returns to its root when it is already selected (unless held). */
     fun select(section: Section) {
         if (section == selected) {
             val s = stack(section)
+            if (s.last().holdsBack) return
             while (s.size > 1) s.removeAt(s.lastIndex).onPop()
         } else {
             stack(section)

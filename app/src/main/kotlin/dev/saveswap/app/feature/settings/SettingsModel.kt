@@ -2,7 +2,6 @@ package dev.saveswap.app.feature.settings
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,6 +10,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import dev.saveswap.BuildConfig
 import dev.saveswap.app.access.AllFilesAccess
 import dev.saveswap.app.access.ShizukuAccess
@@ -130,7 +130,7 @@ class SettingsModel(app: AppContext) : Dest(app) {
                 is Kept.Grant -> {
                     val modes = (if (kept.read) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
                         (if (kept.write) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
-                    context.contentResolver.releasePersistableUriPermission(Uri.parse(kept.uri), modes)
+                    context.contentResolver.releasePersistableUriPermission(kept.uri.toUri(), modes)
                 }
             }
         } catch (e: Exception) {

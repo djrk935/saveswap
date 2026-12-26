@@ -170,6 +170,15 @@ private object Sample {
                 name = "Eden",
                 code = "NSW",
             ),
+            // A grant no installed emulator claims: named by its provider, with no code.
+            Kept.Grant(
+                "content://org.example.emulator.user/tree/root",
+                "org.example.emulator.user",
+                read = true,
+                write = false,
+                name = "org.example.emulator.user",
+                code = null,
+            ),
             Kept.Folder("retroarch@com.retroarch.aarch64", "RetroArch", "MULTI", "/storage/1234-ABCD/RetroArch/saves"),
         ),
         version = BuildConfig.VERSION_NAME,

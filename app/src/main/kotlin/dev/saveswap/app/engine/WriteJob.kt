@@ -17,7 +17,7 @@ sealed interface WriteJob {
     /** The button and the ticket's verb: "Replace", "Add save", "Restore", "Undo". */
     val action: String
 
-    /** Where it goes, in names: "Eden › Dayan › The Legend of Zelda: TotK". */
+    /** Where it goes, in names: "Eden › Player › The Legend of Zelda: TotK". */
     val toLabel: String
 
     /** Where it goes, in ids: the key and the unit's path. */

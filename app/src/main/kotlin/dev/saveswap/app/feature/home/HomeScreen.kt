@@ -6,17 +6,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.focus.onFocusEvent
 import dev.saveswap.app.access.ShizukuAccess
 import dev.saveswap.app.access.Status
 import dev.saveswap.app.ui.Ic
@@ -40,7 +34,7 @@ import dev.saveswap.app.ui.theme.FocusMemory
 import dev.saveswap.app.ui.theme.Palette
 import dev.saveswap.app.ui.theme.focusSlot
 import dev.saveswap.app.ui.theme.initialFocus
-import kotlinx.coroutines.launch
+import dev.saveswap.app.ui.theme.showWholeOnFocus
 
 /** One installed emulator as its row shows it: always code, name, app label, status, then the save count. */
 data class EmulatorRow(
@@ -147,13 +141,6 @@ private fun EmulatorList(
             )
         }
     }
-}
-
-/** When a button inside takes D-pad focus, scrolls the whole block into view, so the text above the button shows. */
-internal fun Modifier.showWholeOnFocus(): Modifier = composed {
-    val requester = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    bringIntoViewRequester(requester).onFocusEvent { if (it.hasFocus) scope.launch { requester.bringIntoView() } }
 }
 
 /** A question or an explanation a row opens. */

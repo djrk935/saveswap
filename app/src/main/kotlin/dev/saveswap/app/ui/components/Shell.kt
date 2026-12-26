@@ -53,7 +53,8 @@ import dev.saveswap.app.ui.theme.focusRing
 fun AppShell(app: AppContext) {
     val nav = app.nav
     val dest = nav.current
-    BackHandler(enabled = nav.canGoBack) { nav.back() }
+    // While the screen holds Back (a write runs), B is taken and does nothing: it must not leave the screen or the app.
+    BackHandler(enabled = nav.canGoBack || dest.holdsBack) { if (!dest.holdsBack) nav.back() }
     val onBack: (() -> Unit)? = if (nav.depth > 1) { { nav.pop() } } else null
     ShellFrame(
         title = dest.title,
@@ -63,6 +64,7 @@ fun AppShell(app: AppContext) {
         onBack = onBack,
         snackbar = app.snackbar,
         actions = { dest.Actions() },
+        backEnabled = !dest.holdsBack,
     ) {
         // Material fade-through. The system's animation scale applies, so Remove animations makes it a cut.
         AnimatedContent(
@@ -75,8 +77,8 @@ fun AppShell(app: AppContext) {
 
 /**
  * The app's frame without the app behind it: the navigation rail (Emulators, Backups, Settings), the top bar
- * with [title], an optional [subtitle] and a back button when [onBack] is set, and [content] below. [AppShell]
- * runs it; screenshot tests render screens inside it with sample data.
+ * with [title], an optional [subtitle] and a back button when [onBack] is set (dimmed while not [backEnabled]),
+ * and [content] below. [AppShell] runs it; screenshot tests render screens inside it with sample data.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +91,7 @@ fun ShellFrame(
     modifier: Modifier = Modifier,
     snackbar: SnackbarHostState? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    backEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     Surface(modifier.fillMaxSize(), color = Palette.Ground, contentColor = Palette.Ink) {
@@ -133,7 +136,7 @@ fun ShellFrame(
                         },
                         navigationIcon = {
                             if (onBack != null) {
-                                IconButton(onClick = onBack, modifier = Modifier.focusRing(CircleShape, gap = 0.dp)) {
+                                IconButton(onClick = onBack, enabled = backEnabled, modifier = Modifier.focusRing(CircleShape, gap = 0.dp)) {
                                     Icon(painterResource(Ic.back), contentDescription = "Back")
                                 }
                             }

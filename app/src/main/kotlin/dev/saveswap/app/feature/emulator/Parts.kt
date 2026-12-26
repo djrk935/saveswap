@@ -57,7 +57,7 @@ internal data class Refusal(val title: String, val reason: String)
 /** One choice of a [Choices] group. */
 internal data class Option(val value: String, val label: String)
 
-/** A write job's "To" in names: "Eden › Dayan › The Legend of Zelda: TotK". */
+/** A write job's "To" in names: "Eden › Player › The Legend of Zelda: TotK". */
 internal fun toLabel(vararg names: String?): String = names.filterNot { it.isNullOrBlank() }.joinToString(" › ")
 
 /** A write job's "To" in ids: "<game key> · <unit path>". */
@@ -98,26 +98,26 @@ internal fun openAllFilesAccess(context: Context, say: (String) -> Unit) {
 }
 
 /**
- * Why a write can't start: blue with the way to turn access on, or neutral for a route that only reads. [lead] goes on
- * its focus stop: the Turn on button, or the read-only notice itself.
+ * Why a write can't start: blue with the way to turn access on, or neutral for a route that only reads. [modifier]
+ * goes on its focus stop: the Turn on button, or the read-only notice itself.
  */
 @Composable
-internal fun BlockNotice(block: Block, emulator: String, onTurnOn: () -> Unit, lead: Modifier = Modifier) {
+internal fun BlockNotice(block: Block, emulator: String, onTurnOn: () -> Unit, modifier: Modifier = Modifier) {
     if (block.access) {
-        Notice("Turn on All files access", body = block.text, tone = Tone.BLUE, action = { SecondaryButton("Turn on", onTurnOn, lead) })
+        Notice("Turn on All files access", body = block.text, tone = Tone.BLUE, action = { SecondaryButton("Turn on", onTurnOn, modifier) })
     } else {
         // Focusable, so the D-pad can scroll back up to the reason from the actions below it.
-        Notice("SaveSwap only reads $emulator for now", lead.focusRing().focusable(), body = block.text, icon = Ic.lock)
+        Notice("SaveSwap only reads $emulator for now", modifier.focusRing().focusable(), body = block.text, icon = Ic.lock)
     }
 }
 
 /** [initialFocus] when [yes]: for the one element a screen leads the D-pad with, out of several that could. */
 internal fun Modifier.initialFocusIf(yes: Boolean): Modifier = if (yes) initialFocus() else this
 
-/** The two ways in for a PC save, like PickSourceButtons, but disabled while a write block stands. */
+/** The two ways in for a PC save, like PickSourceButtons, but disabled while a write block stands. [modifier] goes on the first. */
 @Composable
-internal fun PickButtons(onFile: () -> Unit, onFolder: () -> Unit, enabled: Boolean, lead: Modifier = Modifier) {
-    PrimaryButton("Pick a file or zip", onFile, lead, icon = Ic.file, enabled = enabled)
+internal fun PickButtons(onFile: () -> Unit, onFolder: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+    PrimaryButton("Pick a file or zip", onFile, modifier, icon = Ic.file, enabled = enabled)
     SecondaryButton("Pick a folder", onFolder, icon = Ic.folder, enabled = enabled)
 }
 

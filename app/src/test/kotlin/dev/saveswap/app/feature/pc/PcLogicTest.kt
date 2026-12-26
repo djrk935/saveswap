@@ -120,21 +120,23 @@ class PcLogicTest {
             emptyList(),
         )
         val rows = saveRows(scan, driveC, roots)
-        assertEquals(listOf("1145360", "400", "ELDEN RING", "ELDEN RING", "ELDEN RING"), rows.map { it.name })
-        assertEquals(listOf(true, false, false, false, false), rows.map { it.unknown })
+        // Named games A to Z, then the games no folder names, by app ID as a number.
+        assertEquals(listOf("ELDEN RING", "ELDEN RING", "ELDEN RING", "Unknown game", "Unknown game"), rows.map { it.name })
+        assertEquals(listOf("1245620", "1245620", "1245620", "400", "1145360"), rows.map { it.appId })
+        assertEquals(listOf(false, false, false, false, true), rows.map { it.unknown })
         assertEquals(
             listOf(
-                null,
-                "Game folder",
                 "CODEX · drive_c/users/Public/Documents/Steam/CODEX/1245620",
                 "CODEX · drive_c/users/steamuser/AppData/Roaming/Steam/CODEX/1245620",
                 "GSE (gbe_fork)",
+                "Game folder",
+                null,
             ),
             rows.map { it.where },
         )
-        assertEquals(Format.size(49_152), rows[2].size)
-        assertEquals(Format.date(1_000L), rows[2].changed)
-        assertEquals("–", rows[4].changed)
+        assertEquals(Format.size(49_152), rows[0].size)
+        assertEquals(Format.date(1_000L), rows[0].changed)
+        assertEquals("–", rows[2].changed)
     }
 
     @Test
@@ -200,7 +202,7 @@ class PcLogicTest {
         val broken = LudusaviGame(vfs, RelPath.of("backup/Hades"), null, "mapping.yaml has no name")
         assertEquals("Hades", ludusaviName(broken, "backup.zip"))
         assertEquals(ChoiceRow("backup/Hades", "Hades", null, problem = "mapping.yaml has no name"), ludusaviRow(broken, "backup.zip"))
-        val full = LudusaviFullBackup(".", time, mapOf("C:/Users/dayan/AppData/Roaming/EldenRing/ER0000.sl2" to LudusaviFile("ab12", 10)), LudusaviRegistry(null), emptyList())
+        val full = LudusaviFullBackup(".", time, mapOf("C:/Users/player/AppData/Roaming/EldenRing/ER0000.sl2" to LudusaviFile("ab12", 10)), LudusaviRegistry(null), emptyList())
         val game = LudusaviGame(vfs, RelPath.of("backup/ELDEN RING"), LudusaviMapping("ELDEN RING", mapOf("drive-C" to "C:"), listOf(full)), null)
         assertEquals("ELDEN RING", ludusaviName(game, "backup.zip"))
         // The numbers go in columns: the newest backup's day, then its file count.
@@ -209,6 +211,7 @@ class PcLogicTest {
             ludusaviRow(game, "backup.zip"),
         )
         assertEquals(listOf("?", "1 file"), ludusaviRow(game.copy(mapping = game.mapping!!.copy(backups = listOf(full.copy(time = null)))), "x").meta)
+        assertEquals("This backup has no files", ludusaviRow(game.copy(mapping = game.mapping!!.copy(backups = emptyList())), "x").problem)
     }
 
     @Test
@@ -238,12 +241,12 @@ class PcLogicTest {
         val target = Target(vfs, "gamehub-lite", UnitKind.FOLDER, driveC, exists = true, gameKey = "ELDEN RING", backupScope = BackupScope.TOUCHED_FILES)
         val plan = LudusaviRestorePlan(
             WritePlan(target, emptyList(), emptyList(), emptyList(), emptyList(), needsSecondConfirm = false),
-            listOf(LudusaviMappedFile("C:/Users/dayan/AppData/Roaming/EldenRing/ER0000.sl2", RelPath.of("c/drive_c/users/steamuser/AppData/Roaming/EldenRing/ER0000.sl2"), 10, "ab12")),
+            listOf(LudusaviMappedFile("C:/Users/player/AppData/Roaming/EldenRing/ER0000.sl2", RelPath.of("c/drive_c/users/steamuser/AppData/Roaming/EldenRing/ER0000.sl2"), 10, "ab12")),
             listOf(LudusaviSkipped("HKEY_CURRENT_USER/Software/FromSoftware", "registry data isn't restored")),
         )
         assertEquals(
             listOf(
-                "C:/Users/dayan/AppData/Roaming/EldenRing/ER0000.sl2 → drive_c/users/steamuser/AppData/Roaming/EldenRing/ER0000.sl2",
+                "C:/Users/player/AppData/Roaming/EldenRing/ER0000.sl2 → drive_c/users/steamuser/AppData/Roaming/EldenRing/ER0000.sl2",
                 "Skipped: HKEY_CURRENT_USER/Software/FromSoftware (registry data isn't restored)",
             ),
             restoreLines(plan, driveC),

@@ -55,8 +55,11 @@ internal fun foundGame(scan: SteamEmuScan?): String? {
     return scan.saves.firstNotNullOfOrNull { names[it.appId] } ?: scan.games.firstOrNull()?.name
 }
 
-/** A save's game name, from the game folder that names its app ID, else the app ID. */
-internal fun saveName(save: SteamEmuSave, scan: SteamEmuScan): String = scan.games.firstOrNull { it.appId == save.appId }?.name ?: save.appId
+/** A save's game name, from the game folder that names its app ID; null when no folder does. */
+internal fun gameName(save: SteamEmuSave, scan: SteamEmuScan): String? = scan.games.firstOrNull { it.appId == save.appId }?.name
+
+/** A save's game name, else its app ID. */
+internal fun saveName(save: SteamEmuSave, scan: SteamEmuScan): String = gameName(save, scan) ?: save.appId
 
 /** The emulator a save belongs to, as its chip reads: the catalog root's name, or how it was found. */
 internal fun rootLabel(save: SteamEmuSave, roots: List<SteamEmulatorRoot>): String = when (save.origin) {
@@ -84,7 +87,10 @@ data class SaveRow(
     val size: String,
 )
 
-/** The scan's saves as rows, by name. */
+/** A save row's title when no game folder names its app ID; the row's code shows the ID. */
+internal const val UNKNOWN_GAME = "Unknown game"
+
+/** The scan's saves as rows: named games A to Z, then the games no folder names, by app ID. */
 internal fun saveRows(scan: SteamEmuScan, driveC: RelPath, roots: List<SteamEmulatorRoot>): List<SaveRow> {
     val labels = scan.saves.map { if (it.origin == SaveOrigin.UNKNOWN) null else rootLabel(it, roots) }
     val counts = scan.saves.mapIndexed { i, s -> s.appId to labels[i] }.groupingBy { it }.eachCount()
@@ -95,13 +101,16 @@ internal fun saveRows(scan: SteamEmuScan, driveC: RelPath, roots: List<SteamEmul
         SaveRow(
             key = s.folder.value,
             appId = s.appId,
-            name = saveName(s, scan),
+            name = gameName(s, scan) ?: UNKNOWN_GAME,
             where = if (clash) listOfNotNull(label, inDriveC(s.folder, driveC)).joinToString(" · ") else label,
             unknown = label == null,
             changed = if (s.lastModified > 0) Format.date(s.lastModified) else "–",
             size = Format.size(s.sizeBytes),
         )
-    }.sortedWith(compareBy({ it.name.lowercase() }, { it.where.orEmpty() }))
+    }.sortedWith(
+        // App IDs are digits: shorter first, then digit by digit, is number order without parsing.
+        compareBy({ it.name == UNKNOWN_GAME }, { it.name.lowercase() }, { it.appId.length }, { it.appId }, { it.where.orEmpty() }),
+    )
 }
 
 /** A bottle row's save count: "…" while counting, "?" when the scan failed, "3+ saves" when the scan was cut short. */

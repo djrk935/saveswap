@@ -213,7 +213,7 @@ fun PcAppScreen(app: String, ui: PcAppUi, list: LazyListState, focus: FocusMemor
         }
         is PcAppUi.Loaded -> if (ui.rows.isEmpty()) {
             Column(Modifier.fillMaxSize().padding(ScreenPadding), verticalArrangement = Arrangement.spacedBy(RowGap)) {
-                if (ui.notes.isNotEmpty()) Notes(ui.notes)
+                if (ui.notes.isNotEmpty()) Notes(app, ui.notes)
                 EmptyState("No bottles found in $app", Modifier.weight(1f), body = ui.looked, icon = Ic.pc, action = {
                     SecondaryButton("Look again", onRetry, Modifier.initialFocus(), icon = Ic.refresh)
                 })
@@ -221,7 +221,7 @@ fun PcAppScreen(app: String, ui: PcAppUi, list: LazyListState, focus: FocusMemor
         } else {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(RowGap)) {
                 // Focusable so the D-pad can scroll back up to it once the bottles have scrolled it away.
-                if (ui.notes.isNotEmpty()) item("notes") { Notes(ui.notes, Modifier.focusRing().focusable()) }
+                if (ui.notes.isNotEmpty()) item("notes") { Notes(app, ui.notes, Modifier.focusRing().focusable()) }
                 itemsIndexed(ui.rows, key = { _, row -> row.key }) { i, row ->
                     ListRow(
                         row.label,
@@ -239,8 +239,8 @@ fun PcAppScreen(app: String, ui: PcAppUi, list: LazyListState, focus: FocusMemor
     }
 }
 
-/** What was odd about the app's folders, and its catalog warnings: the first as the title. */
+/** What was odd about [app]'s folders, and its catalog warnings, under one title like the emulator screen's. */
 @Composable
-private fun Notes(notes: List<String>, modifier: Modifier = Modifier) {
-    Notice(notes.first(), modifier, body = notes.drop(1).joinToString("\n").ifEmpty { null })
+private fun Notes(app: String, notes: List<String>, modifier: Modifier = Modifier) {
+    Notice("About $app's bottles", modifier, body = notes.joinToString("\n"))
 }

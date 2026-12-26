@@ -37,12 +37,12 @@ private val bottles = listOf(
 
 private const val DRIVE_C = "files/usr/home/virtual_containers/3939/drive_c"
 private const val CODEX = "$DRIVE_C/users/Public/Documents/Steam/CODEX"
-// In saveRows' order: by name, digits first.
+// In saveRows' order: named games A to Z, then the games no folder names.
 private val saves = listOf(
-    SaveRow("$DRIVE_C/users/steamuser/Saved Games/1145360", "1145360", "1145360", null, true, "Nov 2", "312 KB"),
     SaveRow("$CODEX/1245620", "1245620", "ELDEN RING", "CODEX", false, "Dec 20", "48 KB"),
     SaveRow("$DRIVE_C/users/steamuser/AppData/Roaming/GSE Saves/1245620", "1245620", "ELDEN RING", "GSE (gbe_fork)", false, "Dec 24, 2025", "12.6 MB"),
     SaveRow("$DRIVE_C/users/steamuser/AppData/Roaming/OnlineFix/739630", "739630", "Phasmophobia", null, true, "Dec 2", "1.4 MB"),
+    SaveRow("$DRIVE_C/users/steamuser/Saved Games/1145360", "1145360", "Unknown game", null, true, "Nov 2", "312 KB"),
 )
 private val skipped = "SaveSwap skipped some folders" to "drive_c/users/steamuser/Documents is a link to an Android folder; SaveSwap didn't follow it."
 

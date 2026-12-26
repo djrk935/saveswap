@@ -1,24 +1,19 @@
 package dev.saveswap.app.feature.pc
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.saveswap.app.engine.Opened
@@ -38,14 +33,12 @@ import dev.saveswap.app.ui.components.RowGap
 import dev.saveswap.app.ui.components.ScreenPadding
 import dev.saveswap.app.ui.components.SecondaryButton
 import dev.saveswap.app.ui.components.StockChip
+import dev.saveswap.app.ui.components.SystemCode
 import dev.saveswap.app.ui.components.TextDialog
 import dev.saveswap.app.ui.components.Tone
 import dev.saveswap.app.ui.theme.FocusMemory
-import dev.saveswap.app.ui.theme.Palette
-import dev.saveswap.app.ui.theme.TicketType
 import dev.saveswap.app.ui.theme.focusRing
 import dev.saveswap.app.ui.theme.focusSlot
-import dev.saveswap.app.ui.theme.tabular
 import dev.saveswap.core.pc.Bottle
 import dev.saveswap.core.pc.steamemu.SteamEmuScan
 import kotlinx.coroutines.CancellationException
@@ -138,6 +131,12 @@ class BottleModel(app: AppContext, val opened: Opened, val bottle: Bottle) : Des
         }
     }
 
+    /** Looks again after a failed look. Its button goes with the failure, so the focus it held is forgotten. */
+    fun retry() {
+        focus.key = null
+        rescan()
+    }
+
     fun openSave(key: String) {
         val s = scan ?: return
         val save = s.saves.firstOrNull { it.folder.value == key } ?: return
@@ -172,7 +171,7 @@ class BottleModel(app: AppContext, val opened: Opened, val bottle: Bottle) : Des
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { shown() }
-        BottleScreen(BottleUi(block, saves), list, focus, onRestore = ::restore, onImport = ::import, onOpen = ::openSave, onRetry = ::rescan)
+        BottleScreen(BottleUi(block, saves), list, focus, onRestore = ::restore, onImport = ::import, onOpen = ::openSave, onRetry = ::retry)
         if (naming) {
             TextDialog(
                 title = "Nickname this bottle",
@@ -262,22 +261,11 @@ private fun SaveListRow(row: SaveRow, modifier: Modifier, onOpen: (String) -> Un
         onClick = { onOpen(row.key) },
         modifier = modifier,
         supporting = row.where,
-        leading = { AppIdCode(row.appId) },
+        leading = { SystemCode(row.appId) },
         trailing = {
             if (row.unknown) StockChip("Unknown emulator", Tone.NEUTRAL)
             Meta(row.changed, width = 88.dp)
             Meta(row.size, width = 72.dp)
         },
     )
-}
-
-/** A Steam app ID in a boxed column the width of a system code, in tabular figures so IDs line up. */
-@Composable
-fun AppIdCode(appId: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier.width(64.dp).height(28.dp).border(1.dp, Palette.Hairline, MaterialTheme.shapes.extraSmall),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(appId, style = TicketType.stamp.tabular(), color = Palette.Ink2, maxLines = 1)
-    }
 }

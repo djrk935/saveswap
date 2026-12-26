@@ -133,14 +133,17 @@ class HomeModel(app: AppContext) : Dest(app) {
 
     private suspend fun newest(found: List<Item>): StubInfo? {
         val backup = try {
-            engine.backups().firstOrNull() ?: return null
+            engine.newestBackup() ?: return null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return null // the stub is only a shortcut; Backups says what went wrong
         }
-        val emu = engine.emulatorOf(backup, found.map { it.emu })
-        return stubOf(backup, emu?.entry?.displayName, nicknameKey(backup)?.let(engine.prefs::nickname))
+        // An emulator no longer installed still has its catalog name.
+        val id = (backup.manifest?.emulatorId ?: backup.emulatorId).substringBefore('@')
+        val name = engine.emulatorOf(backup, found.map { it.emu })?.entry?.displayName
+            ?: engine.catalog.emulators.firstOrNull { it.id == id }?.displayName
+        return stubOf(backup, name, nicknameKey(backup)?.let(engine.prefs::nickname))
     }
 
     private suspend fun refreshCounts(found: List<Item>) {

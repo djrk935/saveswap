@@ -191,7 +191,7 @@ private val replace = ApplyUi(
         TicketField("FROM", "0100F2C0115B6000.zip", "Ryujinx save · 14 files · 12.6 MB"),
         TicketField(
             "TO",
-            "Eden › Dayan › The Legend of Zelda: Tears of the Kingdom",
+            "Eden › Player › The Legend of Zelda: Tears of the Kingdom",
             "0100F2C0115B6000 · nand/user/save/0000000000000000/7B1A2C3D4E5F60718293A4B5C6D7E8F9/0100F2C0115B6000",
         ),
     ),

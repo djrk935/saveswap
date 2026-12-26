@@ -190,7 +190,10 @@ class GameModel(app: AppContext, val opened: Opened, val root: DataRootView, val
                     return@launch
                 }
                 // Left meanwhile (another section): the ticket would open on the wrong stack.
-                if (nav.current !== this@GameModel) return@launch
+                if (nav.current !== this@GameModel) {
+                    refusal = Refusal("Pick $name again", "You left this screen while SaveSwap checked it.")
+                    return@launch
+                }
                 val job = WriteJob.Write(
                     opened = opened,
                     action = "Replace",
@@ -311,13 +314,13 @@ internal fun GameScreen(
     // A refusal leads the D-pad, so the reason is in view and not scrolled away by focus on an action further down.
     val refused = ui.refusal != null
     ScreenColumn {
-        ui.block?.let { BlockNotice(it, emulator, onTurnOn, lead = if (it.access && !refused) Modifier.initialFocus() else Modifier) }
+        ui.block?.let { BlockNotice(it, emulator, onTurnOn, modifier = if (it.access && !refused) Modifier.initialFocus() else Modifier) }
         ui.refusal?.let { Notice(it.title, Modifier.initialFocus().focusRing().focusable(), body = it.reason, tone = Tone.RED) }
         GroupHeading("On this Thor")
         Facts(ui.facts, labelWidth = FactLabels)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (ui.choosing) {
-                PickButtons(onPickFile, onPickFolder, enabled = true, lead = Modifier.initialFocus())
+                PickButtons(onPickFile, onPickFolder, enabled = true, modifier = Modifier.initialFocus())
                 QuietButton("Cancel", onCancel)
             } else {
                 val writable = ui.block == null

@@ -202,14 +202,29 @@ fun Meta(text: String, modifier: Modifier = Modifier, width: Dp = 80.dp, color: 
     )
 }
 
-/** The boxed system code a row leads with ("NSW", "PS2", "GC·WII"), one fixed width so names line up. */
+/**
+ * The boxed code a row leads with ("NSW", "PS2", "GC·WII", or a Steam app ID), one fixed width so names line up,
+ * in tabular figures so IDs line up too.
+ */
 @Composable
 fun SystemCode(code: String, modifier: Modifier = Modifier) {
     Box(
-        modifier.width(64.dp).height(28.dp).border(1.dp, Palette.Hairline, MaterialTheme.shapes.extraSmall),
+        modifier.width(SystemCodeWidth).height(28.dp).border(1.dp, Palette.Hairline, MaterialTheme.shapes.extraSmall),
         contentAlignment = Alignment.Center,
     ) {
-        Text(code, style = TicketType.stamp, color = Palette.Ink2, maxLines = 1)
+        Text(code, style = TicketType.stamp.tabular(), color = Palette.Ink2, maxLines = 1)
+    }
+}
+
+/** A [SystemCode]'s width: a row without a code keeps this much room so its title lines up with the coded rows. */
+val SystemCodeWidth = 64.dp
+
+/** A state that needs nothing, kept quiet: a green dot and a word ("Ready", "On"). */
+@Composable
+fun ReadyMark(text: String, modifier: Modifier = Modifier) {
+    Row(modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(8.dp).background(Palette.Green, CircleShape))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Palette.Ink2)
     }
 }
 
@@ -235,14 +250,7 @@ fun StockChip(text: String, tone: Tone, modifier: Modifier = Modifier, @Drawable
 @Composable
 fun StatusChip(status: Status, modifier: Modifier = Modifier) {
     when (status) {
-        Status.READY -> Row(
-            modifier.height(24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(Modifier.size(8.dp).background(Palette.Green, CircleShape))
-            Text(Format.status(status), style = MaterialTheme.typography.labelMedium, color = Palette.Ink2)
-        }
+        Status.READY -> ReadyMark(Format.status(status), modifier)
         Status.TAP_TO_ALLOW, Status.NEEDS_SHIZUKU -> StockChip(Format.status(status), Tone.BLUE, modifier, icon = Ic.key)
         Status.LOCKED, Status.NOT_SUPPORTED -> StockChip(Format.status(status), Tone.NEUTRAL, modifier, icon = Ic.lock)
     }

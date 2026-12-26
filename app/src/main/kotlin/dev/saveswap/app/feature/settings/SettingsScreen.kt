@@ -1,21 +1,19 @@
 package dev.saveswap.app.feature.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import dev.saveswap.app.access.ShizukuAccess
 import dev.saveswap.app.feature.home.shizukuLabel
 import dev.saveswap.app.feature.home.shizukuStep
-import dev.saveswap.app.feature.home.showWholeOnFocus
 import dev.saveswap.app.ui.Ic
 import dev.saveswap.app.ui.components.ConfirmDialog
 import dev.saveswap.app.ui.components.EmptyState
@@ -36,11 +33,13 @@ import dev.saveswap.app.ui.components.ListRow
 import dev.saveswap.app.ui.components.Loading
 import dev.saveswap.app.ui.components.Meta
 import dev.saveswap.app.ui.components.PrimaryButton
+import dev.saveswap.app.ui.components.ReadyMark
 import dev.saveswap.app.ui.components.RowGap
 import dev.saveswap.app.ui.components.ScreenPadding
 import dev.saveswap.app.ui.components.SecondaryButton
 import dev.saveswap.app.ui.components.StockChip
 import dev.saveswap.app.ui.components.SystemCode
+import dev.saveswap.app.ui.components.SystemCodeWidth
 import dev.saveswap.app.ui.components.ToggleRow
 import dev.saveswap.app.ui.components.Tone
 import dev.saveswap.app.ui.theme.Corner
@@ -49,6 +48,7 @@ import dev.saveswap.app.ui.theme.Palette
 import dev.saveswap.app.ui.theme.focusRing
 import dev.saveswap.app.ui.theme.focusSlot
 import dev.saveswap.app.ui.theme.initialFocus
+import dev.saveswap.app.ui.theme.showWholeOnFocus
 
 /** Everything Settings shows. */
 data class SettingsUi(
@@ -131,7 +131,7 @@ private fun SettingsList(
                 Modifier.focusSlot(focus, "all-files", first == "all-files"),
                 body = "SaveSwap backs up every save before it changes it, in SaveSwap/Backups, and exports saves to " +
                     "SaveSwap/Exports. Both need All files access.",
-                state = { if (ui.allFiles) QuietState("On") else StockChip("Off", Tone.BLUE, icon = Ic.key) },
+                state = { if (ui.allFiles) ReadyMark("On") else StockChip("Off", Tone.BLUE, icon = Ic.key) },
                 action = if (ui.allFiles) null else { { slot -> PrimaryButton("Turn on", onAllFiles, slot, icon = Ic.open) } },
             )
         }
@@ -143,7 +143,7 @@ private fun SettingsList(
                     "emulator before a write. " + shizukuStep(ui.shizuku),
                 state = {
                     if (ui.shizuku == ShizukuAccess.State.READY) {
-                        QuietState(shizukuLabel(ui.shizuku))
+                        ReadyMark(shizukuLabel(ui.shizuku))
                     } else {
                         StockChip(shizukuLabel(ui.shizuku), Tone.BLUE, icon = Ic.key)
                     }
@@ -176,7 +176,10 @@ private fun SettingsList(
                 )
             }
         } else {
+            // Once one row shows an emulator code, a row without one keeps the code's column, so the names line up.
+            val aligned = ui.kept.any { it.code != null }
             items(ui.kept, key = { it.id }) { kept ->
+                val code = kept.code
                 ListRow(
                     kept.name,
                     onClick = null,
@@ -185,7 +188,11 @@ private fun SettingsList(
                         is Kept.Folder -> "Picked folder · ${kept.path}"
                         is Kept.Grant -> "Folder grant · ${kept.authority}"
                     },
-                    leading = kept.code?.let { code -> @Composable { SystemCode(code) } },
+                    leading = if (code != null || aligned) {
+                        @Composable { if (code != null) SystemCode(code) else Spacer(Modifier.width(SystemCodeWidth)) }
+                    } else {
+                        null
+                    },
                     trailing = { SecondaryButton("Remove", { onRemove(kept) }, Modifier.focusSlot(focus, kept.id, first = false)) },
                 )
             }
@@ -225,18 +232,18 @@ private fun SettingsList(
 }
 
 /**
- * One kind of access: what it is, whether it is on, what it is for, and the one step that turns it on. [slot] goes
- * on that step's button, or on the block itself when there is none, so the D-pad can always scroll back up to it.
+ * One kind of access: what it is, whether it is on, what it is for, and the one step that turns it on. [modifier]
+ * goes on that step's button, or on the block itself when there is none, so the D-pad can always scroll back up to it.
  */
 @Composable
 private fun AccessBlock(
     title: String,
-    slot: Modifier,
+    modifier: Modifier,
     body: String,
     state: @Composable () -> Unit,
     action: (@Composable (Modifier) -> Unit)?,
 ) {
-    val reach = if (action == null) slot.focusRing().focusable() else Modifier.showWholeOnFocus()
+    val reach = if (action == null) modifier.focusRing().focusable() else Modifier.showWholeOnFocus()
     Surface(reach.fillMaxWidth(), shape = Corner, color = Palette.Surface1, contentColor = Palette.Ink) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -244,17 +251,8 @@ private fun AccessBlock(
                 state()
             }
             Text(body, Modifier.widthIn(max = 640.dp), style = MaterialTheme.typography.bodyMedium, color = Palette.Ink2)
-            if (action != null) Box(Modifier.padding(top = 6.dp)) { action(slot) }
+            if (action != null) Box(Modifier.padding(top = 6.dp)) { action(modifier) }
         }
-    }
-}
-
-/** A state that needs nothing: a green dot and a word, quiet like a Ready row. */
-@Composable
-private fun QuietState(text: String) {
-    Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(8.dp).background(Palette.Green, CircleShape))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = Palette.Ink2)
     }
 }
 

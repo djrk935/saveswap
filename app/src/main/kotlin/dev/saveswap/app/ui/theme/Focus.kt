@@ -1,7 +1,10 @@
 package dev.saveswap.app.ui.theme
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusEventModifierNode
@@ -9,6 +12,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -18,11 +23,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * The gamepad focus ring: a 3 dp ink-white ring, 2 dp outside the element, drawn while the
@@ -45,24 +55,48 @@ private data class FocusRingElement(val shape: Shape, val color: Color, val gap:
     }
 }
 
-private class FocusRingNode(var shape: Shape, var color: Color, var gap: Dp) : Modifier.Node(), DrawModifierNode, FocusEventModifierNode {
+private val RingStroke = 3.dp
+
+private class FocusRingNode(var shape: Shape, var color: Color, var gap: Dp) :
+    Modifier.Node(), DrawModifierNode, FocusEventModifierNode, LayoutAwareModifierNode {
     private var focused = false
+    private var size = IntSize.Zero
+
+    override fun onRemeasured(size: IntSize) {
+        this.size = size
+    }
 
     override fun onFocusEvent(focusState: FocusState) {
         if (focusState.isFocused != focused) {
             focused = focusState.isFocused
             invalidateDraw()
+            if (focused) revealRing()
         }
+    }
+
+    /** Focus scrolls only to the element's own edge, which cuts the ring off at the viewport's edge: show the ring too. */
+    private fun revealRing() {
+        if (!isAttached) return
+        val out = with(requireDensity()) { gap.toPx() + RingStroke.toPx() }
+        if (out <= 0f) return
+        coroutineScope.launch { bringIntoView { Rect(-out, -out, size.width + out, size.height + out) } }
     }
 
     override fun ContentDrawScope.draw() {
         drawContent()
         if (!focused) return
-        val stroke = 3.dp.toPx()
+        val stroke = RingStroke.toPx()
         val grow = gap.toPx() + stroke / 2
         val outline = shape.createOutline(Size(size.width + grow * 2, size.height + grow * 2), layoutDirection, this)
         translate(-grow, -grow) { drawOutline(outline, color, style = Stroke(stroke)) }
     }
+}
+
+/** When a button inside takes D-pad focus, scrolls the whole block into view, so the text above the button shows. */
+fun Modifier.showWholeOnFocus(): Modifier = composed {
+    val requester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    bringIntoViewRequester(requester).onFocusEvent { if (it.hasFocus) scope.launch { requester.bringIntoView() } }
 }
 
 /**

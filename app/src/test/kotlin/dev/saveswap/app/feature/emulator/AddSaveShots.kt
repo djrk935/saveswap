@@ -111,7 +111,7 @@ private val eden = AddSaveUi(
     fields = addFields(
         edenRule,
         mapOf("profile" to "A", "key" to "0100F2C0115B6000"),
-        listOf(Option("A", "Dayan"), Option("B", "Kid"), Option(AddTargets.EDEN_DEVICE_PROFILE, "Device save")),
+        listOf(Option("A", "Player"), Option("B", "Kid"), Option(AddTargets.EDEN_DEVICE_PROFILE, "Device save")),
     ),
     note = null,
 )

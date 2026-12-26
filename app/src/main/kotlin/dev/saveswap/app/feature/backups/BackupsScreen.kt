@@ -136,7 +136,7 @@ fun BackupScreen(state: BackupUi, on: BackupActions) {
                     } else {
                         PrimaryButton("Restore", on::restore, Modifier.lead(state.canRestore), icon = Ic.restore, enabled = state.canRestore)
                     }
-                    DangerButton("Delete", on::startDelete, Modifier.lead(!state.canRestore), icon = Ic.delete)
+                    DangerButton("Delete", on::startDelete, icon = Ic.delete)
                 }
                 state.restoreNote?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.Ink2, textAlign = TextAlign.End)
@@ -144,7 +144,8 @@ fun BackupScreen(state: BackupUi, on: BackupActions) {
             }
         }
         state.notice?.let { Notice(it.title, body = it.body, tone = if (it.error) Tone.RED else Tone.NEUTRAL) }
-        Facts(state.facts, Modifier.focusRing().focusable(), labelWidth = 112.dp)
+        // Without Restore, focus starts on the facts: never on Delete.
+        Facts(state.facts, Modifier.lead(!state.canRestore).focusRing().focusable(), labelWidth = 112.dp)
     }
     if (state.askDelete) {
         ConfirmDialog(

@@ -166,7 +166,8 @@ fun Notice(
             Icon(painterResource(icon), contentDescription = null, tint = if (tone == Tone.NEUTRAL) Palette.Ink2 else tone.stock)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = Palette.Ink)
-                if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium)
+                // A readable measure on the wide screen; at 731 dp the notice is narrower than this anyway.
+                if (body != null) Text(body, Modifier.widthIn(max = 640.dp), style = MaterialTheme.typography.bodyMedium)
                 if (action != null) Box(Modifier.padding(top = 8.dp)) { action() }
             }
         }

@@ -3,7 +3,6 @@ package dev.saveswap.app.feature.apply
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.saveswap.app.access.AllFilesAccess
-import dev.saveswap.app.engine.Opened
 import dev.saveswap.app.engine.WriteJob
 import dev.saveswap.app.nav.AppContext
 import dev.saveswap.app.nav.Dest
@@ -38,6 +36,9 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
     override val title: String get() = job.action
 
     override val subtitle: String get() = job.opened.name
+
+    /** The ticket says to keep it open until the write is done: B, the back arrow and the rail can't pop it then. */
+    override val holdsBack: Boolean get() = phase == ApplyPhase.WORKING
 
     private val name = job.opened.name
     private val plan = (job as? WriteJob.Write)?.plan
@@ -102,7 +103,6 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
     override fun Content() {
         // Each time the ticket comes into view (first open, back from Settings through the rail), re-read its gates.
         LaunchedEffect(Unit) { refresh() }
-        BackHandler(enabled = phase == ApplyPhase.WORKING) {}
         val context = LocalContext.current
         val launch = remember { context.packageManager.getLaunchIntentForPackage(job.opened.emu.packageId) }
         ApplyScreen(ui, this, onOpenEmulator = launch?.let { intent -> { open(context, intent) } })
@@ -121,9 +121,7 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
     private fun refresh() {
         if (phase != ApplyPhase.PREVIEW) return
         confirmedClosed = false
-        // Opened.writable was read at open; the switch for unchecked routes may have been turned off since (rule 8).
-        val opened = with(job.opened) { Opened(emu, route, roots, notes, writable && engine.canWrite(route.route)) }
-        block = engine.writeBlock(opened)?.let { blockNotice(job.action, name, it, access = !AllFilesAccess.isGranted()) }
+        block = engine.writeBlock(job.opened)?.let { blockNotice(job.action, name, it, access = !AllFilesAccess.isGranted()) }
         if (block != null) {
             checkJob?.cancel()
             closing = false

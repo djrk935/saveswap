@@ -64,13 +64,13 @@ private const val ZELDA = "The Legend of Zelda: Tears of the Kingdom"
 
 private val eden = EmulatorUi(
     Phase.READY,
-    subtitle = "Profile: Dayan",
+    subtitle = "Profile: Player",
     notes = listOf("1 save belongs to another Eden profile"),
     groups = listOf(
         RootGroup(
             "/storage/emulated/0/Android/data/dev.eden.eden_emulator/files",
             heading = false,
-            profiles = listOf(Option("A", "Dayan (in use)"), Option("B", "Kid")),
+            profiles = listOf(Option("A", "Player (in use)"), Option("B", "Kid")),
             profile = "A",
             rows = listOf(
                 SaveRow("0:a", ZELDA, "0100F2C0115B6000", "Dec 20", "12.4 MB", card = false),

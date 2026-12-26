@@ -66,11 +66,11 @@ class EmulatorLogicTest {
     @Test
     fun profileOfFindsBothEdenLayouts() {
         val uuid = ByteArray(16) { (it + 1).toByte() }
-        val dayan = EdenProfile(0, uuid, "Dayan")
+        val player = EdenProfile(0, uuid, "Player")
         val other = EdenProfile(1, ByteArray(16) { 0x7F }, "Kid")
-        val profiles = listOf(other, dayan)
-        assertEquals("Dayan", profileOf(profiles, RelPath.of("user/save/0000000000000000/${dayan.classicFolderName}/0100F2C0115B6000"))?.name)
-        assertEquals("Dayan", profileOf(profiles, RelPath.of("user/save/account/${dayan.accountFolderName}/0100f2c0115b6000/0"))?.name)
+        val profiles = listOf(other, player)
+        assertEquals("Player", profileOf(profiles, RelPath.of("user/save/0000000000000000/${player.classicFolderName}/0100F2C0115B6000"))?.name)
+        assertEquals("Player", profileOf(profiles, RelPath.of("user/save/account/${player.accountFolderName}/0100f2c0115b6000/0"))?.name)
         assertNull(profileOf(profiles, RelPath.of("user/save/device/0100F2C0115B6000/0")))
         assertNull(profileOf(null, RelPath.of("user/save/x")))
     }
@@ -133,7 +133,7 @@ class EmulatorLogicTest {
     @Test
     fun edenAsksForAProfileThenTheTitleId() {
         val eden = addableRules(units("eden")).single()
-        val profiles = listOf(Option("AB", "Dayan"), Option(AddTargets.EDEN_DEVICE_PROFILE, "Device save"))
+        val profiles = listOf(Option("AB", "Player"), Option(AddTargets.EDEN_DEVICE_PROFILE, "Device save"))
         val empty = addFields(eden, emptyMap(), profiles)
         assertEquals(listOf("profile", "key"), empty.map { it.id })
         assertEquals(listOf("Choose a profile", "Enter a title ID, like 0100F2C0115B6000"), empty.map { it.problem })
@@ -204,7 +204,7 @@ class EmulatorLogicTest {
     fun everyAddableRuleHasAFormThatCanBeFilled() {
         for (e in catalog.emulators) {
             for (r in addableRules(e.units)) {
-                val fields = addFields(r, emptyMap(), listOf(Option("AB", "Dayan")))
+                val fields = addFields(r, emptyMap(), listOf(Option("AB", "Player")))
                 assertTrue("${e.id} ${r.pattern}", fields.all { it.label.isNotBlank() && it.hint.isNotBlank() })
             }
         }

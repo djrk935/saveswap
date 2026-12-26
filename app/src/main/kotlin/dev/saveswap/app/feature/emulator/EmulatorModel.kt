@@ -147,8 +147,9 @@ class EmulatorModel(app: AppContext, val emu: InstalledEmulator) : Dest(app) {
         // Nothing could be listed: an empty list would claim there are no saves.
         if (failures.size == o.roots.size) return EmulatorUi(Phase.ERROR, error = failures.joinToString("\n"))
         notes += failures
-        // A partial count would put a wrong number on the emulator list.
-        if (failures.isEmpty()) engine.prefs.setSaveCount(emu.key, found.size)
+        // A partial count, or another profile's, would put a wrong number on the emulator list.
+        val inUseShown = o.roots.all { r -> shownProfile[r.label].let { it == null || it == r.eden?.current?.classicFolderName } }
+        if (failures.isEmpty() && inUseShown) engine.prefs.setSaveCount(emu.key, found.size)
         val profileName = o.roots.firstNotNullOfOrNull { root ->
             root.eden?.let { eden -> eden.profiles?.firstOrNull { it.classicFolderName == shownProfile[root.label] } ?: eden.current }
         }?.name
