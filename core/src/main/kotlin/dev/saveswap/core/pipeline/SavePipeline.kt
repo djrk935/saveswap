@@ -8,6 +8,7 @@ import dev.saveswap.core.fs.Vfs
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.io.File
+import java.io.IOException
 import java.time.Clock
 import java.util.UUID
 
@@ -82,23 +83,52 @@ class SavePipeline(
     }
 
     /**
-     * Puts back the newest backup of [target]'s unit (found by its emulator, path and game key) through [restore]'s
-     * steps. Undoing again puts back the state this undo replaced, since that was backed up first.
+     * Undoes the last change to [target]'s unit (found by its emulator, path and game key) by putting back
+     * [undoCandidate] through [restore]'s steps. Undoing again puts back the state this undo replaced, since that was
+     * backed up first.
      */
     fun undo(target: Target): PipelineResult {
-        val newest = backups.list(target.emulatorId, BackupStore.unitId(target.path, target.gameKey)).firstOrNull()
-            ?: return PipelineResult(Outcome.NOT_CHANGED, failure = "There is no backup of this save to go back to")
-        if (newest.manifest == null) {
-            return PipelineResult(Outcome.NOT_CHANGED, failure = "The newest backup of this save can't be read (${newest.problem}); choose one on the Backups screen")
+        val (pick, why) = findUndo(target)
+        if (pick == null) return PipelineResult(Outcome.NOT_CHANGED, failure = why)
+        if (pick.manifest == null) {
+            return PipelineResult(Outcome.NOT_CHANGED, failure = "The backup to go back to can't be read (${pick.problem}); choose one on the Backups screen")
         }
-        return restore(target.vfs, newest.file, HistoryAction.UNDO, target)
+        return restore(target.vfs, pick.file, HistoryAction.UNDO, target)
     }
 
     /**
-     * Puts the backup zip [backup] back into the save it was taken from, through [vfs] (the Vfs of that backup's
-     * emulator; the unit comes from the backup's manifest). The current state is backed up first and the restore runs
-     * through [write]'s steps. A whole-unit backup makes the unit equal to it; any other backup undoes its one change:
-     * it rewrites the files it holds and deletes what that change created, inside the unit only.
+     * The backup [undo] puts back for [target], or null when there is none: the one taken before the newest change to
+     * that unit in the history (design §5.4 step 9), where a change is a replace, add, restore or undo that was
+     * applied, or that failed and whose own restore failed too. A write that failed and was restored changed nothing,
+     * so it is skipped: its backup equals the current save. With no change in the history (history.json lost), the
+     * newest backup of the unit. Null when that change's backup was deleted: the Backups screen still lists the rest.
+     */
+    fun undoCandidate(target: Target): BackupInfo? = findUndo(target).first
+
+    private fun findUndo(target: Target): Pair<BackupInfo?, String> {
+        val unitId = BackupStore.unitId(target.path, target.gameKey)
+        val zips = backups.list(target.emulatorId, unitId)
+        if (zips.isEmpty()) return null to "There is no backup of this save to go back to"
+        val entries = try {
+            history.read().entries
+        } catch (e: IOException) {
+            emptyList()
+        }
+        val last = entries.lastOrNull {
+            it.emulatorId == target.emulatorId && it.unitId == unitId && it.action != HistoryAction.DELETE_BACKUP &&
+                (it.result == Outcome.APPLIED || it.result == Outcome.RESTORE_FAILED) && it.backupPath != null
+        } ?: return zips.first() to ""
+        val pick = zips.firstOrNull { it.path == last.backupPath }
+            ?: return null to "The backup taken before the last change (${last.backupPath}) is gone; choose another one on the Backups screen"
+        return pick to ""
+    }
+
+    /**
+     * Puts the backup zip [backup], one of [BackupStore.list]'s, back into the save it was taken from, through [vfs]
+     * (the Vfs of that backup's emulator, rooted where it was when the backup was taken; the unit comes from the
+     * manifest, which must name the emulator and unit folders the zip sits in). The current state is backed up first
+     * and the restore runs through [write]'s steps. A whole-unit backup makes the unit equal to it; any other backup
+     * undoes its one change: it rewrites the files it holds and deletes what that change created, inside the unit only.
      */
     fun restore(vfs: Vfs, backup: File): PipelineResult = restore(vfs, backup, HistoryAction.RESTORE, null)
 
@@ -118,6 +148,9 @@ class SavePipeline(
     }
 
     private fun restore(vfs: Vfs, zip: File, action: HistoryAction, expected: Target?): PipelineResult {
+        // The zip and its manifest sit on shared storage: only a backup in its own unit's folder is used.
+        val (emulatorFolder, unitFolder) = backups.placeOf(zip)
+            ?: return PipelineResult(Outcome.NOT_CHANGED, failure = "${zip.name} is not a backup in ${backups.backupsDir.name}")
         val opened = try {
             openBackup(zip, cacheDir)
         } catch (e: Exception) {
@@ -127,6 +160,12 @@ class SavePipeline(
             val m = b.manifest
             if (expected != null && (m.emulatorId != expected.emulatorId || b.unit != expected.path || m.kind != expected.kind)) {
                 return PipelineResult(Outcome.NOT_CHANGED, failure = "${zip.name} is a backup of another save")
+            }
+            if (safeName(m.emulatorId) != emulatorFolder.name || BackupStore.unitId(b.unit, m.gameKey) != unitFolder.name) {
+                return PipelineResult(Outcome.NOT_CHANGED, failure = "${zip.name} names another save than the folder it sits in, so it isn't used")
+            }
+            if (b.isSnapshot && b.unit.isRoot) {
+                return PipelineResult(Outcome.NOT_CHANGED, failure = "${zip.name} names the emulator's whole folder as the save, so it isn't used")
             }
             val (target, restore) = try {
                 val target = Target(

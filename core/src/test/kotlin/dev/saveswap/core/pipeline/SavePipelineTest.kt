@@ -491,7 +491,7 @@ class SavePipelineTest {
         val backup = pipeline.write(folderPlan(edenTarget()), "0.zip").backup!!
         val after = tree(data)
         // A well-formed zip with the same manifest but other bytes in one file: only the manifest's SHA-256 can tell.
-        val forged = File(tmp.root, "forged.zip")
+        val forged = File(backup.parentFile, "2030-01-01_00-00-00.zip")
         ZipFile(backup).use { zf ->
             ZipOutputStream(FileOutputStream(forged)).use { out ->
                 for (e in zf.entries()) {
@@ -566,15 +566,111 @@ class SavePipelineTest {
             BackupStore.FORMAT_VERSION, "eden", "unit", UnitKind.FOLDER, BackupScope.TOUCHED_FILES, true, null,
             "2026-12-25T21:14:03+01:00", null, emptyList(), emptyList(), listOf("victim/keep.bin"), listOf("victim"),
         )
-        val zip = File(tmp.root, "forged.zip")
+        val zip = manifestOnlyBackup(manifest)
+        val result = pipeline.restore(vfs, zip)
+        assertEquals(Outcome.NOT_CHANGED, result.outcome, result.toString())
+        assertTrue("damaged" in result.failure!!, result.failure)
+        assertTrue(File(data, "victim/keep.bin").exists())
+    }
+
+    /** A zip holding only [manifest], placed in the Backups folder its manifest names, as a real backup would be. */
+    private fun manifestOnlyBackup(manifest: BackupManifest): File {
+        val folder = File(saveSwap, "Backups/${manifest.emulatorId}/${BackupStore.unitId(p(manifest.unitPath), manifest.gameKey)}").apply { mkdirs() }
+        val zip = File(folder, "2026-12-25_21-14-03.zip")
         ZipOutputStream(FileOutputStream(zip)).use { out ->
             out.putNextEntry(ZipEntry(BackupStore.MANIFEST))
             out.write(PipelineJson.encodeToString(BackupManifest.serializer(), manifest).toByteArray())
             out.closeEntry()
         }
-        val result = pipeline.restore(vfs, zip)
-        assertEquals(Outcome.NOT_CHANGED, result.outcome, result.toString())
-        assertTrue(File(data, "victim/keep.bin").exists())
+        return zip
+    }
+
+    @Test
+    fun undoSkipsAWriteThatFailedAndWasRestored() {
+        edenUnit()
+        pick()
+        val original = tree(data)
+        val first = pipeline.write(folderPlan(edenTarget()), "0.zip")
+        assertEquals(Outcome.APPLIED, first.outcome, first.toString())
+        tick()
+        pick(fill = 40)
+        val failed = pipeline.write(folderPlan(edenTarget(FlakyVfs(vfs, failWrite = { it == 2 }))), "1.zip")
+        assertEquals(Outcome.RESTORED, failed.outcome, failed.toString())
+
+        // The failed write's backup equals the current save; undo goes back past it, to before the first replace.
+        assertEquals(pipeline.backups.relative(first.backup!!), pipeline.undoCandidate(edenTarget())?.path)
+        tick()
+        val undo = pipeline.undo(edenTarget())
+        assertEquals(Outcome.APPLIED, undo.outcome, undo.toString())
+        assertEquals(original, tree(data))
+    }
+
+    @Test
+    fun undoAfterARestoreThatFailedPutsBackTheSaveFromBeforeThatWrite() {
+        edenUnit()
+        pick()
+        val original = tree(data)
+        val broken = pipeline.write(folderPlan(edenTarget(FlakyVfs(vfs, failWrite = { it >= 2 }))), "0.zip")
+        assertEquals(Outcome.RESTORE_FAILED, broken.outcome, broken.toString())
+
+        tick()
+        val undo = pipeline.undo(edenTarget())
+        assertEquals(Outcome.APPLIED, undo.outcome, undo.toString())
+        assertEquals(original, tree(data))
+    }
+
+    @Test
+    fun undoNeedsTheLastChangesBackupAndUsesTheNewestOneWithoutHistory() {
+        edenUnit()
+        pick()
+        val original = tree(data)
+        assertEquals(Outcome.APPLIED, pipeline.write(folderPlan(edenTarget()), "0.zip").outcome)
+        tick()
+        pick(fill = 40)
+        val second = pipeline.write(folderPlan(edenTarget()), "1.zip")
+        val afterSecond = tree(data)
+        assertEquals(Outcome.APPLIED, pipeline.deleteBackup(second.backup!!).outcome)
+
+        // The last change can't be undone any more; an older backup is never put back in its place without asking.
+        assertNull(pipeline.undoCandidate(edenTarget()))
+        val refused = pipeline.undo(edenTarget())
+        assertEquals(Outcome.NOT_CHANGED, refused.outcome, refused.toString())
+        assertTrue("is gone" in refused.failure!!, refused.failure)
+        assertEquals(afterSecond, tree(data))
+
+        // With history.json gone, the newest backup of the unit is what undo uses.
+        assertTrue(pipeline.history.file.delete())
+        tick()
+        assertEquals(Outcome.APPLIED, pipeline.undo(edenTarget()).outcome)
+        assertEquals(original, tree(data))
+    }
+
+    @Test
+    fun restoreUsesOnlyABackupInItsOwnUnitFolder() {
+        edenUnit()
+        pick()
+        val backup = pipeline.write(folderPlan(edenTarget()), "0.zip").backup!!
+        val after = tree(data)
+
+        val outside = pipeline.restore(vfs, backup.copyTo(File(tmp.root, "copy.zip")))
+        assertEquals(Outcome.NOT_CHANGED, outside.outcome, outside.toString())
+        assertTrue("not a backup" in outside.failure!!, outside.failure)
+
+        val other = edenTarget(path = p("user/save/0000000000000000/P/0100000000010000"))
+        val moved = backup.copyTo(File(File(saveSwap, pipeline.backups.backupFolder(other)).apply { mkdirs() }, "2030-01-01_00-00-00.zip"))
+        val wrongFolder = pipeline.restore(vfs, moved)
+        assertEquals(Outcome.NOT_CHANGED, wrongFolder.outcome, wrongFolder.toString())
+        assertTrue("another save" in wrongFolder.failure!!, wrongFolder.failure)
+
+        // A whole-unit backup naming the emulator's whole folder would empty it: refused.
+        val root = BackupManifest(
+            BackupStore.FORMAT_VERSION, "eden", "", UnitKind.FOLDER, BackupScope.WHOLE_UNIT, true, null,
+            "2026-12-25T21:14:03+01:00", null, emptyList(), emptyList(), emptyList(), emptyList(),
+        )
+        val wholeFolder = pipeline.restore(vfs, manifestOnlyBackup(root))
+        assertEquals(Outcome.NOT_CHANGED, wholeFolder.outcome, wholeFolder.toString())
+        assertTrue("whole folder" in wholeFolder.failure!!, wholeFolder.failure)
+        assertEquals(after, tree(data))
     }
 
     @Test

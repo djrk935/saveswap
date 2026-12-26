@@ -263,18 +263,27 @@ class BackupStore(val saveSwapDir: File, private val clock: Clock) {
 
     /** Deletes [backup], which must be a zip in a unit folder of [backupsDir]; returns what it was. Throws [IOException]. */
     internal fun delete(backup: File): BackupInfo {
-        val notBackup = IOException("${backup.name} is not a backup in ${backupsDir.name}")
+        val (emulator, unit) = placeOf(backup) ?: throw IOException("${backup.name} is not a backup in ${backupsDir.name}")
         val file = backup.absoluteFile.normalize()
-        val unit = file.parentFile ?: throw notBackup
-        val emulator = unit.parentFile ?: throw notBackup
-        if (emulator.parentFile != backupsDir.absoluteFile.normalize() || !file.name.endsWith(".zip") ||
-            listOf(file, unit, emulator).any { Files.isSymbolicLink(it.toPath()) } || !file.isFile
-        ) {
-            throw notBackup
-        }
         val info = info(file, emulator, unit)
         if (!file.delete()) throw IOException("Can't delete ${file.name}")
         return info
+    }
+
+    /**
+     * The emulator and unit folders [zip] sits in when it is a ".zip" file in a unit folder of [backupsDir], with no
+     * link on the way, else null.
+     */
+    internal fun placeOf(zip: File): Pair<File, File>? {
+        val file = zip.absoluteFile.normalize()
+        val unit = file.parentFile ?: return null
+        val emulator = unit.parentFile ?: return null
+        if (emulator.parentFile != backupsDir.absoluteFile.normalize() || !file.name.endsWith(".zip") ||
+            listOf(file, unit, emulator).any { Files.isSymbolicLink(it.toPath()) } || !file.isFile
+        ) {
+            return null
+        }
+        return emulator to unit
     }
 
     /** [file]'s path relative to [saveSwapDir] with '/', or its absolute path when it is elsewhere. */
