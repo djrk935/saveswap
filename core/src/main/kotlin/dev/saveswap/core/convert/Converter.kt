@@ -37,6 +37,13 @@ object ConverterIds {
 class Source(val vfs: Vfs, val root: RelPath, val displayName: String)
 
 /**
+ * WHOLE_UNIT: back up everything under the unit (every normal save).
+ * TOUCHED_FILES: back up only the files the plan overwrites or deletes, and record the files it creates.
+ * Used when the unit is a whole drive_c (Ludusavi restores, design §5.6 step 6).
+ */
+enum class BackupScope { WHOLE_UNIT, TOUCHED_FILES }
+
+/**
  * Where the save goes. [path] is the unit: a folder for [UnitKind.FOLDER], a file for FILE and CARD.
  * [exists] is false when the Thor has no save for this game yet ("add" mode, design §5.4).
  * [options] carries per-target choices, e.g. "drastic.form" = "footer" | "raw".
@@ -49,6 +56,7 @@ class Target(
     val exists: Boolean,
     val gameKey: String?,
     val options: Map<String, String> = emptyMap(),
+    val backupScope: BackupScope = BackupScope.WHOLE_UNIT,
 )
 
 /** What a converter recognised in a source. [summary] is shown to the user, e.g. "Ryujinx save, 14 files, 12.6 MB". */
