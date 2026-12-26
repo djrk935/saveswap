@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SaveSwap's mark, drawn here (no raster): a claim ticket with side notches, a perforation and a two-way arrow. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF15110C"
+        android:fillType="evenOdd"
+        android:pathData="M32,36H76Q80,36 80,40V49A5,5 0,0 0,80 59V68Q80,72 76,72H32Q28,72 28,68V59A5,5 0,0 0,28 49V40Q28,36 32,36Z
+            M61,40h2v4h-2Z M61,46h2v4h-2Z M61,52h2v4h-2Z M61,58h2v4h-2Z M61,64h2v4h-2Z
+            M33,54L38,49L38,59Z M38,52.5H52V55.5H38Z M57,54L52,49L52,59Z" />
+</vector>

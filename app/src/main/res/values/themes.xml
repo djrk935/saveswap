@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#FF0E0C0A</color>
+    <color name="marigold">#FFF2B53A</color>
+    <!-- Dark only: the window behind Compose matches the ground, so nothing flashes white on launch. -->
+    <style name="Theme.SaveSwap" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorBackground">@color/ground</item>
+        <item name="android:colorAccent">@color/marigold</item>
+    </style>
+</resources>

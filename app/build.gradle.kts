@@ -36,6 +36,11 @@ android {
         abortOnError = true
     }
 
+    testOptions {
+        // Screenshot tests render real resources (Archivo, the icons) under Robolectric.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     buildFeatures {
         compose = true
         aidl = true
@@ -54,4 +59,7 @@ dependencies {
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
     testImplementation(libs.junit)
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
