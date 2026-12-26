@@ -24,6 +24,11 @@ class HomeShots : ShotTest() {
     @Test
     fun list() = shoot("home-list") { Home(Sample.list) }
 
+    /** Android 13's largest system text size. */
+    @Test
+    @Config(fontScale = 1.3f)
+    fun listLargestText() = shoot("home-list-largest-text") { Home(Sample.list) }
+
     @Test
     @Config(qualifiers = THOR_LARGE)
     fun listLarge() = shoot("home-list") { Home(Sample.list) }

@@ -23,6 +23,11 @@ class EmulatorShots : ShotTest() {
     @Test
     fun list() = shoot("emulator-list") { Emulator("Eden", eden) }
 
+    /** Android 13's largest system text size. */
+    @Test
+    @Config(fontScale = 1.3f)
+    fun listLargestText() = shoot("emulator-list-largest-text") { Emulator("Eden", eden) }
+
     @Test
     @Config(qualifiers = THOR_LARGE)
     fun listLarge() = shoot("emulator-list") { Emulator("Eden", eden) }

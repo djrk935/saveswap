@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -39,7 +37,7 @@ import dev.saveswap.app.ui.components.ScreenPadding
 import dev.saveswap.app.ui.components.SecondaryButton
 import dev.saveswap.app.ui.components.StockChip
 import dev.saveswap.app.ui.components.SystemCode
-import dev.saveswap.app.ui.components.SystemCodeWidth
+import dev.saveswap.app.ui.components.SystemCodeSpace
 import dev.saveswap.app.ui.components.ToggleRow
 import dev.saveswap.app.ui.components.Tone
 import dev.saveswap.app.ui.theme.Corner
@@ -189,7 +187,7 @@ private fun SettingsList(
                         is Kept.Grant -> "Folder grant · ${kept.authority}"
                     },
                     leading = if (code != null || aligned) {
-                        @Composable { if (code != null) SystemCode(code) else Spacer(Modifier.width(SystemCodeWidth)) }
+                        @Composable { if (code != null) SystemCode(code) else SystemCodeSpace() }
                     } else {
                         null
                     },

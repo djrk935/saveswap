@@ -42,6 +42,11 @@ class ApplyShots : ShotTest() {
     @Test
     fun confirm() = shoot("apply-confirm") { Screen(confirm) }
 
+    /** Android 13's largest system text size. */
+    @Test
+    @Config(fontScale = 1.3f)
+    fun confirmLargestText() = shoot("apply-confirm-largest-text") { Screen(confirm) }
+
     @Test
     @Config(qualifiers = THOR_LARGE)
     fun confirmLarge() = shoot("apply-confirm") { Screen(confirm) }

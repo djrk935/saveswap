@@ -38,6 +38,11 @@ class SettingsShots : ShotTest() {
     @Test
     fun readyKept() = shoot("settings-ready-kept", act = { scrollTo("h-kept") }) { Settings(Sample.ready) }
 
+    /** Android 13's largest system text size. */
+    @Test
+    @Config(fontScale = 1.3f)
+    fun readyKeptLargestText() = shoot("settings-ready-kept-largest-text", act = { scrollTo("h-kept") }) { Settings(Sample.ready) }
+
     /** The bottom: about and the licences. */
     @Test
     fun readyAbout() = shoot("settings-ready-about", act = { scrollTo(Licence.entries.last().name) }) { Settings(Sample.ready) }

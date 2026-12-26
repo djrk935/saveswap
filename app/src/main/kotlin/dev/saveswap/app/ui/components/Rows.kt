@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,6 +29,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -188,12 +190,15 @@ fun ToggleRow(
     }
 }
 
-/** A number in its own right-aligned column of tabular figures, so numbers line up down a list. */
+/**
+ * A number in its own right-aligned column of tabular figures, so numbers line up down a list. The column grows with
+ * the system text size.
+ */
 @Composable
 fun Meta(text: String, modifier: Modifier = Modifier, width: Dp = 80.dp, color: Color = Palette.Ink2) {
     Text(
         text,
-        modifier.width(width),
+        modifier.width(width.scaled()),
         style = MaterialTheme.typography.bodyMedium.tabular(),
         color = color,
         textAlign = TextAlign.End,
@@ -203,21 +208,32 @@ fun Meta(text: String, modifier: Modifier = Modifier, width: Dp = 80.dp, color: 
 }
 
 /**
- * The boxed code a row leads with ("NSW", "PS2", "GC·WII", or a Steam app ID), one fixed width so names line up,
- * in tabular figures so IDs line up too.
+ * The boxed code a row leads with ("NSW", "PS2", "GC·WII", or a Steam app ID), one width so names line up (grown
+ * with the system text size, so a 7-digit ID still fits), in tabular figures so IDs line up too.
  */
 @Composable
 fun SystemCode(code: String, modifier: Modifier = Modifier) {
     Box(
-        modifier.width(SystemCodeWidth).height(28.dp).border(1.dp, Palette.Hairline, MaterialTheme.shapes.extraSmall),
+        modifier.width(CodeWidth.scaled()).height(28.dp.scaled()).border(1.dp, Palette.Hairline, MaterialTheme.shapes.extraSmall),
         contentAlignment = Alignment.Center,
     ) {
         Text(code, style = TicketType.stamp.tabular(), color = Palette.Ink2, maxLines = 1)
     }
 }
 
-/** A [SystemCode]'s width: a row without a code keeps this much room so its title lines up with the coded rows. */
-val SystemCodeWidth = 64.dp
+private val CodeWidth = 64.dp
+
+/** A [SystemCode]'s room in a row without a code, so its title lines up with the rows that have one. */
+@Composable
+fun SystemCodeSpace() = Spacer(Modifier.width(CodeWidth.scaled()))
+
+/**
+ * This size grown with the system text size: a box whose text must still fit at the largest size. Linear on purpose:
+ * from Android 14 large text grows less than the font scale, so this errs roomy, never short.
+ */
+@Composable
+@ReadOnlyComposable
+private fun Dp.scaled(): Dp = this * LocalDensity.current.fontScale
 
 /** A state that needs nothing, kept quiet: a green dot and a word ("Ready", "On"). */
 @Composable

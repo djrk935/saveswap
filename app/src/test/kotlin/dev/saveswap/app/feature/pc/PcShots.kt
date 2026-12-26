@@ -64,6 +64,11 @@ class PcShots : ShotTest() {
     @Test
     fun pcApp() = shoot("pc-app") { PcAppShot(PcAppUi.Loaded(bottles, emptyList(), "")) }
 
+    /** Android 13's largest system text size. */
+    @Test
+    @Config(fontScale = 1.3f)
+    fun pcAppLargestText() = shoot("pc-app-largest-text") { PcAppShot(PcAppUi.Loaded(bottles, emptyList(), "")) }
+
     @Test
     @Config(qualifiers = THOR_LARGE)
     fun pcAppLarge() = shoot("pc-app") { PcAppShot(PcAppUi.Loaded(bottles, emptyList(), "")) }
@@ -104,6 +109,11 @@ class PcShots : ShotTest() {
     @Test
     fun bottle() = shoot("bottle") { BottleShot(BottleUi(null, SavesUi.Loaded(saves, skipped))) }
 
+    /** Android 13's largest system text size. */
+    @Test
+    @Config(fontScale = 1.3f)
+    fun bottleLargestText() = shoot("bottle-largest-text") { BottleShot(BottleUi(null, SavesUi.Loaded(saves, skipped))) }
+
     @Test
     @Config(qualifiers = THOR_LARGE)
     fun bottleLarge() = shoot("bottle") { BottleShot(BottleUi(null, SavesUi.Loaded(saves, skipped))) }
@@ -136,6 +146,11 @@ class PcShots : ShotTest() {
 
     @Test
     fun save() = shoot("steam-save") { SaveShot(SaveUi(saveFacts, null, null, gone = false, exporting = false, undo = undoStub)) }
+
+    /** Android 13's largest system text size. */
+    @Test
+    @Config(fontScale = 1.3f)
+    fun saveLargestText() = shoot("steam-save-largest-text") { SaveShot(SaveUi(saveFacts, null, null, gone = false, exporting = false, undo = undoStub)) }
 
     @Test
     @Config(qualifiers = THOR_LARGE)
@@ -189,6 +204,11 @@ class PcShots : ShotTest() {
 
     @Test
     fun ludusaviChoose() = shoot("ludusavi-pick-choose") { LudusaviShot(ludusaviGames()) }
+
+    /** Android 13's largest system text size. */
+    @Test
+    @Config(fontScale = 1.3f)
+    fun ludusaviChooseLargestText() = shoot("ludusavi-pick-choose-largest-text") { LudusaviShot(ludusaviGames()) }
 
     @Test
     @Config(qualifiers = THOR_LARGE)

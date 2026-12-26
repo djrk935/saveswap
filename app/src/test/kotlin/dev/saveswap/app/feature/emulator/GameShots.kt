@@ -30,6 +30,11 @@ class GameShots : ShotTest() {
     @Test
     fun main() = shoot("game-main") { Zelda(zelda) }
 
+    /** Android 13's largest system text size. */
+    @Test
+    @Config(fontScale = 1.3f)
+    fun mainLargestText() = shoot("game-main-largest-text") { Zelda(zelda) }
+
     @Test
     @Config(qualifiers = THOR_LARGE)
     fun mainLarge() = shoot("game-main") { Zelda(zelda) }

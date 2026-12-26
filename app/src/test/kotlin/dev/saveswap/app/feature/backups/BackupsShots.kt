@@ -27,6 +27,11 @@ class BackupsShots : ShotTest() {
     @Test
     fun list() = shoot("backups-list") { List(listed) }
 
+    /** Android 13's largest system text size. */
+    @Test
+    @Config(fontScale = 1.3f)
+    fun listLargestText() = shoot("backups-list-largest-text") { List(listed) }
+
     @Test
     @Config(qualifiers = THOR_LARGE)
     fun listLarge() = shoot("backups-list") { List(listed) }
