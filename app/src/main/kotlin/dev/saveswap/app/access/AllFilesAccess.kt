@@ -2,9 +2,9 @@ package dev.saveswap.app.access
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Environment
 import android.provider.Settings
+import androidx.core.net.toUri
 import dev.saveswap.core.fs.LocalVfs
 import dev.saveswap.core.fs.RelPath
 import dev.saveswap.core.fs.Vfs
@@ -19,7 +19,7 @@ object AllFilesAccess {
 
     /** Opens the system screen where the user turns All files access on for SaveSwap. */
     fun requestIntent(context: Context): Intent =
-        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, "package:${context.packageName}".toUri())
 
     /** Primary shared storage, /storage/emulated/0. */
     val storageRoot: File get() = Environment.getExternalStorageDirectory()
