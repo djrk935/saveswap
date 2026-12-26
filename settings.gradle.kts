@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "saveswap"
-include(":core")
+include(":core", ":app")
