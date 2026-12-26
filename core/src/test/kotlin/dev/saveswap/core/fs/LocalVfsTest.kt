@@ -66,6 +66,27 @@ class LocalVfsTest {
     }
 
     @Test
+    fun refusesFoldersItCannotFullySee() {
+        File(tmp.root, "odd").mkdir()
+        File(tmp.root, "odd/a\\b.sav").writeText("x")
+        val vfs = LocalVfs(tmp.root)
+        assertFailsWith<VfsException> { vfs.list(RelPath.of("odd")) }
+        assertFailsWith<VfsException> { vfs.walk(RelPath.ROOT).toList() }
+    }
+
+    @Test
+    fun specialFilesAreNeverRead() {
+        val fifo = File(tmp.root, "pipe")
+        val made = runCatching { ProcessBuilder("mkfifo", fifo.path).start().waitFor() == 0 }.getOrDefault(false)
+        org.junit.Assume.assumeTrue("mkfifo not available", made)
+        val vfs = LocalVfs(tmp.root)
+        val entry = vfs.stat(RelPath.of("pipe"))!!
+        assertTrue(entry.isSymlink)
+        assertEquals(emptyList(), vfs.walkFiles(RelPath.ROOT).toList())
+        assertFailsWith<VfsException> { vfs.openRead(RelPath.of("pipe")) }
+    }
+
+    @Test
     fun neverGoesThroughSymlinks() {
         val outside = tmp.newFolder("outside")
         File(outside, "secret").writeText("keep")

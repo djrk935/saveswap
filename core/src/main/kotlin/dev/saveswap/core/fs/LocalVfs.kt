@@ -45,7 +45,7 @@ class LocalVfs(private val root: File, override val label: String = root.path) :
         isDirectory = attrs.isDirectory,
         size = if (attrs.isRegularFile) attrs.size() else 0L,
         lastModified = attrs.lastModifiedTime().toMillis(),
-        isSymlink = attrs.isSymbolicLink,
+        isSymlink = attrs.isSymbolicLink || attrs.isOther,
     )
 
     override fun stat(path: RelPath): Entry? {
@@ -59,13 +59,16 @@ class LocalVfs(private val root: File, override val label: String = root.path) :
         if (!folder.isDirectory) throw VfsException("Not a folder: $dir")
         val names = folder.list() ?: throw VfsException("Can't list $dir")
         return names.mapNotNull { name ->
-            val child = dir.child(name)
+            val child = RelPath.parseOrNull(name)?.takeIf { it.segments.size == 1 }?.let { dir.resolve(it) }
+                ?: throw VfsException("$dir holds a file named \"$name\" that SaveSwap can't handle safely; rename it")
             attributes(child)?.let { entry(child, it) }
         }
     }
 
     override fun openRead(path: RelPath): InputStream {
         checkNoLinks(path, includingLast = true)
+        val attrs = attributes(path) ?: throw VfsException("File missing: $path")
+        if (!attrs.isRegularFile) throw VfsException("Not a regular file: $path")
         return try {
             FileInputStream(file(path))
         } catch (e: IOException) {

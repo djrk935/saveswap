@@ -5,7 +5,11 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-/** One file or folder as a [Vfs] sees it. [lastModified] is epoch millis, 0 when unknown. */
+/**
+ * One file or folder as a [Vfs] sees it. [lastModified] is epoch millis, 0 when unknown.
+ * [isSymlink] marks a symlink or any other special file (FIFO, socket, device): such an entry is
+ * never read, followed or walked into.
+ */
 data class Entry(
     val path: RelPath,
     val isDirectory: Boolean,
@@ -30,7 +34,11 @@ interface Vfs {
     /** The entry at [path], or null when nothing is there. Does not follow a symlink at [path]. */
     fun stat(path: RelPath): Entry?
 
-    /** Direct children of the folder [dir], in no particular order. Throws if [dir] is not a folder. */
+    /**
+     * Direct children of the folder [dir], in no particular order. Throws [VfsException] if [dir] is
+     * not a folder, or if it holds a name that can't be a [RelPath] segment (e.g. one containing '\'):
+     * a folder SaveSwap can't fully see is refused rather than half-handled.
+     */
     fun list(dir: RelPath): List<Entry>
 
     fun openRead(path: RelPath): InputStream

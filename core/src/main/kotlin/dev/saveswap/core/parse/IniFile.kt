@@ -24,7 +24,7 @@ class IniFile private constructor(private val sections: Map<String, Map<String, 
                 if (line.isEmpty() || line.startsWith(";") || line.startsWith("#")) continue
                 if (line.startsWith("[") && line.endsWith("]")) {
                     current = line.substring(1, line.length - 1).trim().lowercase()
-                    out.getOrPut(current) { LinkedHashMap() }
+                    if (current !in out) out[current] = LinkedHashMap()
                     continue
                 }
                 val eq = line.indexOf('=')
