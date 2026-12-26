@@ -82,7 +82,9 @@ class FileWrite(val dst: RelPath, val content: Content)
 
 /**
  * The exact change to one unit, computed before anything is written (design §5.4 step 3).
- * Order of execution: [deletes], then [mkdirs], then [writes]. Every path is inside [Target.path].
+ * Order of execution: [deletes], then [mkdirs] (parents first), then [writes]. Every write and delete
+ * is inside [Target.path]. [mkdirs] may also hold missing ancestors of a unit that doesn't exist yet
+ * (a new game's folder chain); everything else in [mkdirs] is inside a FOLDER unit.
  */
 class WritePlan(
     val target: Target,
@@ -101,7 +103,9 @@ class WritePlan(
             if (!ok) throw ConvertException("Planned write outside the save: ${w.dst}")
         }
         for (d in mkdirs) {
-            if (target.kind != UnitKind.FOLDER || !d.isInside(unit)) throw ConvertException("Planned folder outside the save: $d")
+            val insideFolderUnit = target.kind == UnitKind.FOLDER && d.isInside(unit)
+            val missingAncestor = !target.exists && unit.isInside(d) && d != unit && !d.isRoot
+            if (!insideFolderUnit && !missingAncestor) throw ConvertException("Planned folder outside the save: $d")
         }
         for (d in deletes) {
             if (target.kind != UnitKind.FOLDER || !d.isInside(unit) || d == unit) {
