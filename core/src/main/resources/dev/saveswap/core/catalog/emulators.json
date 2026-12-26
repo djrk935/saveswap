@@ -1,0 +1,465 @@
+{
+  "emulators": [
+    {
+      "id": "eden",
+      "displayName": "Eden",
+      "systems": ["SWITCH"],
+      "packages": [
+        {"id": "dev.eden.eden_emulator"},
+        {"id": "dev.eden.eden_emulator.nightly"},
+        {"id": "com.miHoYo.Yuanshen", "shared": true},
+        {"id": "com.miHoYo.Yuanshen.nightly"},
+        {"id": "dev.legacy.eden_emulator"},
+        {"id": "dev.legacy.eden_emulator.nightly"}
+      ],
+      "detect": {"labels": ["eden"]},
+      "routes": [
+        {"kind": "PROVIDER", "authority": "{pkg}.user", "rootId": "root", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "dataRoot": {"kind": "INI", "path": "nand", "file": "config/config.ini", "section": "Paths", "keys": ["save_directory", "nand_directory"]},
+      "units": [
+        {"kind": "FOLDER", "pattern": "user/save/account/{profile:hex}/{key:hex16}/0", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"},
+        {"kind": "FOLDER", "pattern": "user/save/device/{key:hex16}/0", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"},
+        {"kind": "FOLDER", "pattern": "user/save/0000000000000000/{profile:hex}/{key:hex16}", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"}
+      ]
+    },
+    {
+      "id": "eden-duo",
+      "displayName": "Eden Duo",
+      "systems": ["SWITCH"],
+      "packages": [{"id": "dev.igawa6.edenduo"}],
+      "routes": [
+        {"kind": "PROVIDER", "authority": "{pkg}.user", "rootId": "root", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "dataRoot": {"kind": "INI", "path": "nand", "file": "config/config.ini", "section": "Paths", "keys": ["save_directory", "nand_directory"]},
+      "units": [
+        {"kind": "FOLDER", "pattern": "user/save/account/{profile:hex}/{key:hex16}/0", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"},
+        {"kind": "FOLDER", "pattern": "user/save/device/{key:hex16}/0", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"},
+        {"kind": "FOLDER", "pattern": "user/save/0000000000000000/{profile:hex}/{key:hex16}", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"}
+      ]
+    },
+    {
+      "id": "citron-neo",
+      "displayName": "Citron Neo",
+      "systems": ["SWITCH"],
+      "packages": [{"id": "org.citron.citron_emu"}],
+      "routes": [
+        {"kind": "PROVIDER", "authority": "{pkg}.user", "rootId": "root", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "dataRoot": {"path": "nand"},
+      "units": [
+        {"kind": "FOLDER", "pattern": "user/save/account/{profile:hex}/{key:hex16}/0", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"},
+        {"kind": "FOLDER", "pattern": "user/save/device/{key:hex16}/0", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"},
+        {"kind": "FOLDER", "pattern": "user/save/0000000000000000/{profile:hex}/{key:hex16}", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"}
+      ]
+    },
+    {
+      "id": "lemon",
+      "displayName": "Lemon",
+      "systems": ["SWITCH"],
+      "packages": [
+        {"id": "dev.lemon.lemon_emulator"},
+        {"id": "dev.lemon.lemon_emulator.lite"},
+        {"id": "dev.ironlemon.ironlemon_emulator"},
+        {"id": "com.antutu.ABenchMark", "shared": true},
+        {"id": "com.antutu.benchmark.full", "shared": true}
+      ],
+      "detect": {"labels": ["lemon"]},
+      "routes": [
+        {"kind": "PROVIDER", "authority": "{pkg}.user", "rootId": "root", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "dataRoot": {"kind": "INI", "path": "nand", "file": "config/config.ini", "section": "Paths", "keys": ["save_directory", "nand_directory"]},
+      "units": [
+        {"kind": "FOLDER", "pattern": "user/save/account/{profile:hex}/{key:hex16}/0", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"},
+        {"kind": "FOLDER", "pattern": "user/save/device/{key:hex16}/0", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"},
+        {"kind": "FOLDER", "pattern": "user/save/0000000000000000/{profile:hex}/{key:hex16}", "key": "UPPER", "converters": ["switch.eden"], "name": "TITLEDB"}
+      ]
+    },
+    {
+      "id": "azahar",
+      "displayName": "Azahar",
+      "systems": ["N3DS"],
+      "packages": [{"id": "org.azahar_emu.azahar"}, {"id": "io.github.lime3ds.android"}],
+      "routes": [
+        {"kind": "ALL_FILES", "userPicks": true, "marker": "sdmc/Nintendo 3DS", "text": "Pick the user folder you chose in Azahar: the one that holds the sdmc folder.", "verified": false}
+      ],
+      "units": [
+        {"kind": "FOLDER", "pattern": "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/{key:hex8}/data", "key": "UPPER", "keyPrefix": "00040000", "converters": ["3ds.save"]},
+        {"kind": "FOLDER", "pattern": "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/extdata/00000000/{key:hex8}", "key": "UPPER", "keyPrefix": "00000000", "converters": ["3ds.extdata"]}
+      ]
+    },
+    {
+      "id": "azahar-rf",
+      "displayName": "Azahar RF",
+      "systems": ["N3DS"],
+      "packages": [{"id": "io.github.rfandango.azahar"}],
+      "routes": [
+        {"kind": "ALL_FILES", "userPicks": true, "marker": "sdmc/Nintendo 3DS", "text": "Pick the user folder you chose in Azahar RF: the one that holds the sdmc folder.", "verified": false}
+      ],
+      "units": [
+        {"kind": "FOLDER", "pattern": "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/{key:hex8}/data", "key": "UPPER", "keyPrefix": "00040000", "converters": ["3ds.save"]},
+        {"kind": "FOLDER", "pattern": "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/extdata/00000000/{key:hex8}", "key": "UPPER", "keyPrefix": "00000000", "converters": ["3ds.extdata"]}
+      ]
+    },
+    {
+      "id": "citra-mmj",
+      "displayName": "Citra MMJ",
+      "systems": ["N3DS"],
+      "packages": [{"id": "org.citra.emu"}, {"id": "com.antutu.ABenchMark", "shared": true}],
+      "detect": {"authorities": ["{pkg}.userpathprovider"], "labels": ["citra"]},
+      "routes": [
+        {"kind": "ALL_FILES", "folders": ["citra-emu"], "marker": "sdmc/Nintendo 3DS", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files/citra-emu"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FOLDER", "pattern": "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/{key:hex8}/data", "key": "UPPER", "keyPrefix": "00040000", "converters": ["3ds.save"]},
+        {"kind": "FOLDER", "pattern": "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/extdata/00000000/{key:hex8}", "key": "UPPER", "keyPrefix": "00000000", "converters": ["3ds.extdata"]}
+      ]
+    },
+    {
+      "id": "melonds",
+      "displayName": "melonDS",
+      "systems": ["NDS"],
+      "packages": [{"id": "me.magnum.melonds"}, {"id": "me.magnum.melonds.nightly"}],
+      "routes": [
+        {"kind": "ALL_FILES", "folders": ["ROMs/nds"], "userPicks": true, "text": "Add your DS ROM folders (melonDS saves next to the ROMs), or the save folder you set in melonDS.", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files/saves"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FILE", "pattern": "{key}.sav", "key": "AS_IS", "converters": ["nds.raw"], "name": "FILENAME"}
+      ],
+      "warnings": ["Games started from a frontend such as ES-DE save in melonDS's private folder when their ROM folder isn't added in melonDS. SaveSwap needs Shizuku to see those."]
+    },
+    {
+      "id": "watermelonds",
+      "displayName": "WatermelonDS",
+      "systems": ["NDS"],
+      "packages": [{"id": "me.magnum.melondualds"}],
+      "routes": [
+        {"kind": "ALL_FILES", "folders": ["ROMs/nds"], "userPicks": true, "text": "Add your DS ROM folders (WatermelonDS saves next to the ROMs), or the save folder you set in WatermelonDS.", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files/saves"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FILE", "pattern": "{key}.sav", "key": "AS_IS", "converters": ["nds.raw"], "name": "FILENAME"},
+        {"kind": "FILE", "pattern": "{key}.srm", "key": "AS_IS", "converters": ["nds.raw"], "name": "FILENAME"}
+      ],
+      "warnings": ["Games started from a frontend such as ES-DE save in WatermelonDS's private folder when their ROM folder isn't added in WatermelonDS. SaveSwap needs Shizuku to see those."]
+    },
+    {
+      "id": "drastic",
+      "displayName": "DraStic",
+      "systems": ["NDS"],
+      "packages": [{"id": "com.dsemu.drastic"}],
+      "routes": [
+        {"kind": "PROVIDER", "authority": "com.dsemu.drastic.provider", "rootId": "internal", "verified": false}
+      ],
+      "units": [
+        {"kind": "FILE", "pattern": "backup/{key}.dsv", "key": "AS_IS", "converters": ["nds.drastic"], "name": "FILENAME"}
+      ],
+      "warnings": ["SaveSwap reaches DraStic's internal System Directory only. If you moved it to a shared folder (Options › General › System Directory), the saves there aren't listed."]
+    },
+    {
+      "id": "cemu",
+      "displayName": "Cemu",
+      "systems": ["WIIU"],
+      "packages": [{"id": "info.cemu.cemu"}],
+      "routes": [
+        {"kind": "PROVIDER", "authority": "{pkg}.provider", "rootId": "root", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FOLDER", "pattern": "mlc01/usr/save/00050000/{key:hex8}", "key": "UPPER", "keyPrefix": "00050000", "converters": ["wiiu.cemu"], "name": "META_XML", "nameFile": "mlc01/usr/save/00050000/{key}/meta/meta.xml"}
+      ],
+      "warnings": ["Cemu DS builds with a custom root, or an mlc_path set in settings.xml, keep their live saves where SaveSwap can't reach them."]
+    },
+    {
+      "id": "watermelonu",
+      "displayName": "WatermelonU",
+      "systems": ["WIIU"],
+      "packages": [{"id": "info.cemu.cemu.watermelonu"}],
+      "routes": [
+        {"kind": "PROVIDER", "authority": "{pkg}.provider", "rootId": "root", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FOLDER", "pattern": "mlc01/usr/save/00050000/{key:hex8}", "key": "UPPER", "keyPrefix": "00050000", "converters": ["wiiu.cemu"], "name": "META_XML", "nameFile": "mlc01/usr/save/00050000/{key}/meta/meta.xml"}
+      ],
+      "warnings": ["With a custom root (Settings › Data storage), WatermelonU keeps its live saves in private storage. Choose 'Use default app storage' before using SaveSwap."]
+    },
+    {
+      "id": "dolphin",
+      "displayName": "Dolphin",
+      "systems": ["GAMECUBE", "WII"],
+      "packages": [{"id": "org.dolphinemu.dolphinemu"}],
+      "routes": [
+        {"kind": "PROVIDER", "authority": "org.dolphinemu.dolphinemu.user", "rootId": "root", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FILE", "system": "GAMECUBE", "pattern": "GC/{region}/Card A/{file}.gci", "key": "GCI_HEADER", "converters": ["gc.gci"], "name": "GCI"},
+        {"kind": "CARD", "system": "GAMECUBE", "pattern": "GC/MemoryCardA.{region}.raw", "key": "FILE_NAME", "converters": ["gc.rawcard"]},
+        {"kind": "FOLDER", "system": "WII", "pattern": "Wii/title/00010000/{key:hex8}/data", "key": "UPPER", "keyPrefix": "00010000", "converters": ["wii.data"], "name": "BANNER_BIN", "nameFile": "Wii/title/00010000/{key}/data/banner.bin"}
+      ],
+      "warnings": ["Only memory card slot A is listed for GameCube games."]
+    },
+    {
+      "id": "nethersx2",
+      "displayName": "NetherSX2",
+      "systems": ["PS2"],
+      "packages": [{"id": "xyz.aethersx2.android"}],
+      "routes": [
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "units": [
+        {"kind": "CARD", "pattern": "memcards/{card}.ps2", "key": "FILE_NAME", "converters": ["ps2.card"]}
+      ]
+    },
+    {
+      "id": "nethersx2-turnip",
+      "displayName": "NetherSX2 Turnip",
+      "systems": ["PS2"],
+      "packages": [{"id": "xyz.aethersx2.tturnip"}, {"id": "xyz.aethersx2.cturnip"}],
+      "routes": [
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "units": [
+        {"kind": "CARD", "pattern": "memcards/{card}.ps2", "key": "FILE_NAME", "converters": ["ps2.card"]}
+      ],
+      "warnings": ["Each NetherSX2 build (standard, Turnip, Classic Turnip) has its own memory cards. Replace the card of the build you play."]
+    },
+    {
+      "id": "armsx2",
+      "displayName": "ARMSX2",
+      "systems": ["PS2"],
+      "packages": [{"id": "com.armsx2"}, {"id": "com.armsx2.nightly"}],
+      "routes": [
+        {"kind": "ALL_FILES", "userPicks": true, "marker": "memcards", "text": "If you moved ARMSX2's data to a custom folder, pick that folder.", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FILE", "pattern": "memcards/{key:serial}.ps2", "key": "UPPER", "converters": ["ps2.card"]},
+        {"kind": "CARD", "pattern": "memcards/{card}.ps2", "key": "FILE_NAME", "converters": ["ps2.card"]},
+        {"kind": "FOLDER", "pattern": "memcards/{card}/{key}", "key": "AS_IS", "converters": ["ps2.foldercard"], "requires": "memcards/{card}/_pcsx2_superblock", "skipPrefix": "_pcsx2_"}
+      ]
+    },
+    {
+      "id": "aps3e",
+      "displayName": "aPS3e",
+      "systems": ["PS3"],
+      "packages": [{"id": "aenu.aps3e"}, {"id": "aenu.aps3e.premium"}],
+      "routes": [
+        {"kind": "PROVIDER", "authority": "{pkg}.provider", "rootId": "root", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files/aps3e"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FOLDER", "pattern": "config/dev_hdd0/home/00000001/savedata/{key}", "key": "AS_IS", "converters": ["ps3.savedata"], "name": "PARAM_SFO", "nameFile": "config/dev_hdd0/home/00000001/savedata/{key}/PARAM.SFO", "skipPrefix": "."}
+      ]
+    },
+    {
+      "id": "rpcsx",
+      "displayName": "RPCSX",
+      "systems": ["PS3"],
+      "packages": [{"id": "net.rpcsx"}],
+      "routes": [
+        {"kind": "PROVIDER", "authority": "net.rpcsx.documents", "rootId": "root", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FOLDER", "pattern": "config/dev_hdd0/home/{user:digits}/savedata/{key}", "key": "AS_IS", "converters": ["ps3.savedata"], "name": "PARAM_SFO", "nameFile": "config/dev_hdd0/home/{user}/savedata/{key}/PARAM.SFO", "skipPrefix": "."}
+      ]
+    },
+    {
+      "id": "armsx3",
+      "displayName": "ARMSX3",
+      "systems": ["PS3"],
+      "packages": [{"id": "com.armsx3"}, {"id": "com.armsx3.play"}],
+      "routes": [
+        {"kind": "ALL_FILES", "userPicks": true, "marker": "config/dev_hdd0", "text": "If you chose a system folder on shared storage in ARMSX3, pick that folder.", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FOLDER", "pattern": "config/dev_hdd0/home/{user:digits}/savedata/{key}", "key": "AS_IS", "converters": ["ps3.savedata"], "name": "PARAM_SFO", "nameFile": "config/dev_hdd0/home/{user}/savedata/{key}/PARAM.SFO", "skipPrefix": "."}
+      ]
+    },
+    {
+      "id": "duckstation",
+      "displayName": "DuckStation",
+      "systems": ["PS1"],
+      "packages": [{"id": "com.github.stenzek.duckstation"}],
+      "routes": [
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "units": [
+        {"kind": "CARD", "pattern": "memcards/shared_card_{key:digits}.mcd", "key": "AS_IS", "keyPrefix": "shared_card_", "converters": ["ps1.card"]},
+        {"kind": "FILE", "pattern": "memcards/{key}_1.mcd", "key": "AS_IS", "converters": ["ps1.card"], "name": "FILENAME"}
+      ]
+    },
+    {
+      "id": "ppsspp",
+      "displayName": "PPSSPP",
+      "systems": ["PSP"],
+      "packages": [{"id": "org.ppsspp.ppsspp"}, {"id": "org.ppsspp.ppssppgold"}, {"id": "org.ppsspp.ppsspplegacy"}],
+      "routes": [
+        {"kind": "ALL_FILES", "userPicks": true, "marker": "PSP/SYSTEM/ppsspp.ini", "text": "Pick the memory stick folder you chose in PPSSPP: the one that holds the PSP folder.", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FOLDER", "pattern": "PSP/SAVEDATA/{key}", "key": "AS_IS", "converters": ["psp.savedata"], "name": "PARAM_SFO", "nameFile": "PSP/SAVEDATA/{key}/PARAM.SFO"}
+      ]
+    },
+    {
+      "id": "vita3k",
+      "displayName": "Vita3K",
+      "systems": ["VITA"],
+      "packages": [{"id": "org.vita3k.emulator"}],
+      "routes": [
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files/vita"], "verified": false}
+      ],
+      "units": [
+        {"kind": "FOLDER", "pattern": "ux0/user/00/savedata/{key}", "key": "AS_IS", "converters": ["vita.savedata"], "name": "PARAM_SFO", "nameFile": "ux0/app/{key}/sce_sys/param.sfo"}
+      ],
+      "warnings": ["Saves copied from a real PS Vita are encrypted and won't load. Use saves from Vita3K on the PC."]
+    },
+    {
+      "id": "retroarch",
+      "displayName": "RetroArch",
+      "systems": ["MULTI"],
+      "packages": [{"id": "com.retroarch.aarch64"}, {"id": "com.retroarch"}, {"id": "com.retroarch.ra32"}],
+      "routes": [
+        {"kind": "ALL_FILES", "folders": ["RetroArch"], "userPicks": true, "text": "Add folders that hold RetroArch saves: your ROM folders if RetroArch saves next to the ROMs, or a save folder you set in RetroArch.", "verified": false},
+        {"kind": "SHIZUKU", "folders": ["Android/data/{pkg}/files/RetroArch"], "verified": false}
+      ],
+      "dataRoot": {"kind": "RETROARCH_CFG", "path": "saves", "file": "Android/data/{pkg}/files/retroarch.cfg", "keys": ["savefile_directory"]},
+      "units": [
+        {"kind": "FILE", "pattern": "{core}/{key}.srm", "key": "AS_IS", "converters": ["retroarch.srm"], "name": "FILENAME"},
+        {"kind": "FILE", "pattern": "{key}.srm", "key": "AS_IS", "converters": ["retroarch.srm"], "name": "FILENAME"}
+      ]
+    },
+    {
+      "id": "gamehub-lite",
+      "displayName": "GameHub Lite / BannerHub",
+      "systems": ["PC"],
+      "packages": [
+        {"id": "gamehub.lite"},
+        {"id": "com.antutu.ABenchMark", "shared": true},
+        {"id": "com.antutu.benchmark.full", "shared": true},
+        {"id": "com.ludashi.aibench", "shared": true},
+        {"id": "com.tencent.ig", "shared": true}
+      ],
+      "detect": {"labels": ["gamehub", "bannerhub"]},
+      "routes": [
+        {"kind": "PROVIDER", "authority": "{pkg}.MTDataFilesProvider", "rootId": "{pkg}", "path": "data", "verified": false},
+        {"kind": "PROVIDER", "authority": "{pkg}.app.revanced.extension.gamehub.filemanager.MTDataFilesProvider", "path": "data", "verified": false}
+      ],
+      "bottles": {
+        "containers": ["files/usr/home/virtual_containers/{id}", "files/usr/home/containers/{id}"],
+        "driveC": "drive_c",
+        "defaultUser": "steamuser"
+      }
+    },
+    {
+      "id": "winlator-cmod",
+      "displayName": "Winlator Cmod / Ludashi",
+      "systems": ["PC"],
+      "packages": [
+        {"id": "com.winlator.cmod"},
+        {"id": "com.winlator.vanilla"},
+        {"id": "com.ludashi.benchmark", "shared": true},
+        {"id": "com.tencent.ig", "shared": true}
+      ],
+      "detect": {"labels": ["winlator"]},
+      "routes": [
+        {"kind": "PROVIDER", "authority": "{pkg}.core.WinlatorFilesProvider", "rootId": "/data/user/0/{pkg}", "verified": false}
+      ],
+      "bottles": {
+        "containers": ["files/imagefs/home/xuser-{id:digits}"],
+        "driveC": ".wine/drive_c",
+        "defaultUser": "xuser",
+        "nameFile": ".container"
+      },
+      "warnings": ["SaveSwap needs Winlator's file provider. If you turned it off in Winlator's settings, turn it back on and restart Winlator."]
+    },
+    {
+      "id": "gamenative",
+      "displayName": "GameNative",
+      "systems": ["PC"],
+      "packages": [{"id": "app.gamenative"}, {"id": "app.gamenative.gold"}],
+      "routes": [
+        {"kind": "LOCKED", "text": "GameNative can't be reached without root. Steam, GOG and Epic cloud sync carry its PC saves, and its own Import saves works for Steam games only. After a manual swap, use \"Force upload local\" so the cloud doesn't overwrite it.", "verified": false}
+      ]
+    },
+    {
+      "id": "gamehub",
+      "displayName": "GameHub",
+      "systems": ["PC"],
+      "packages": [{"id": "com.xiaoji.egggame"}],
+      "routes": [
+        {"kind": "LOCKED", "text": "The official GameHub can't be reached without root. Run save-sensitive games in GameHub Lite / BannerHub instead, or use GameHub's own PC Game Data Backup/Restore.", "verified": false}
+      ]
+    },
+    {
+      "id": "winlator",
+      "displayName": "Winlator",
+      "systems": ["PC"],
+      "packages": [{"id": "com.winlator"}],
+      "routes": [
+        {"kind": "LOCKED", "text": "The official Winlator can't be reached without root. Use its in-app file manager.", "verified": false}
+      ]
+    },
+    {
+      "id": "play",
+      "displayName": "Play!",
+      "systems": ["PS2"],
+      "packages": [{"id": "com.virtualapplications.play"}],
+      "routes": [
+        {"kind": "LOCKED", "text": "Play! can't be reached without root. Use its Export/Import Data Files.", "verified": false}
+      ]
+    },
+    {
+      "id": "kenji-nx",
+      "displayName": "Kenji-NX",
+      "systems": ["SWITCH"],
+      "packages": [{"id": "org.kenjinx.android"}],
+      "routes": [
+        {"kind": "NOT_SUPPORTED", "text": "Not supported yet: Kenji-NX keeps saves in Ryujinx's layout, which needs its own write path.", "verified": false}
+      ]
+    }
+  ],
+  "pcHints": [
+    {"systems": ["SWITCH"], "emulator": "Ryujinx (Ryubing)", "windowsPath": "%APPDATA%\\Ryujinx\\bis\\user\\save\\<save ID, 16 hex>\\ (portable: <exe>\\portable\\)", "menuItem": "right-click the game › \"Open User Save Directory\" (opens …\\0)", "whatToCopy": "the 16-hex folder (it carries the title ID), or its 0 folder", "tag": "VERIFIED"},
+    {"systems": ["SWITCH"], "emulator": "Eden", "windowsPath": "%APPDATA%\\eden\\nand\\user\\save\\0000000000000000\\<profile>\\<TITLEID>\\ (portable: <exe>\\user\\)", "menuItem": "right-click the game › \"Open Save Data Location\"", "whatToCopy": "the <TITLEID> folder", "tag": "VERIFIED"},
+    {"systems": ["N3DS"], "emulator": "Azahar", "windowsPath": "%APPDATA%\\Azahar\\sdmc\\Nintendo 3DS\\<32 zeros>\\<32 zeros>\\title\\00040000\\<tidLow>\\data\\ (portable: <exe>\\user\\)", "menuItem": "right-click the game › Open › \"Save Data Location\" (\"Extra Data Location\" for extdata)", "whatToCopy": "the data folder, which keeps 00000001.metadata", "tag": "VERIFIED layout; root LIKELY"},
+    {"systems": ["NDS"], "emulator": "melonDS", "windowsPath": "next to the ROM, <ROM name>.sav, unless Config › Path settings › \"Save files path\" is set", "menuItem": "none; File › \"Open melonDS directory\"", "whatToCopy": "the .sav", "tag": "VERIFIED path; labels LIKELY"},
+    {"systems": ["NDS"], "emulator": "DeSmuME", "windowsPath": "<exe folder>\\Battery\\<ROM name>.dsv", "menuItem": "none; \"Export Backup Memory...\"", "whatToCopy": "the .dsv", "tag": "VERIFIED"},
+    {"systems": ["WIIU"], "emulator": "Cemu", "windowsPath": "%APPDATA%\\Cemu\\mlc01\\usr\\save\\00050000\\<tidLow>\\ (portable: <exe>\\portable\\)", "menuItem": "right-click the game › \"Save directory\"", "whatToCopy": "the <tidLow> folder", "tag": "VERIFIED layout; root LIKELY"},
+    {"systems": ["GAMECUBE", "WII"], "emulator": "Dolphin", "windowsPath": "%APPDATA%\\Dolphin Emulator\\ (older installs: Documents\\Dolphin Emulator\\; portable: <exe>\\User\\), then GC\\<USA/EUR/JAP>\\Card A\\ or Wii\\title\\00010000\\<lo>\\data\\", "menuItem": "right-click the game › \"Open GameCube Save Folder\" / \"Open Wii Save Folder\"", "whatToCopy": "the .gci, or the data folder", "tag": "VERIFIED labels; root LIKELY"},
+    {"systems": ["PS1"], "emulator": "DuckStation", "windowsPath": "Documents\\DuckStation\\memcards\\ if that folder exists, else %LOCALAPPDATA%\\DuckStation\\memcards\\", "menuItem": "right-click the game › \"Edit Memory Cards...\"; main menu \"Open Data Directory...\"", "whatToCopy": "<Title>_1.mcd", "tag": "VERIFIED"},
+    {"systems": ["PS2"], "emulator": "PCSX2", "windowsPath": "Documents\\PCSX2\\memcards\\ (portable: <exe>\\memcards\\)", "menuItem": "right-click the game › \"Open Memory Card Folder\" (the whole folder)", "whatToCopy": "Mcd001.ps2, the whole card", "tag": "VERIFIED"},
+    {"systems": ["PS3"], "emulator": "RPCS3", "windowsPath": "<RPCS3 folder>\\dev_hdd0\\home\\00000001\\savedata\\<SAVE_DIR>\\ (portable: <RPCS3>\\portable\\dev_hdd0\\)", "menuItem": "Manage › Save Data › Save Manager › \"View Folder\"", "whatToCopy": "the save folder", "tag": "VERIFIED"},
+    {"systems": ["PSP"], "emulator": "PPSSPP", "windowsPath": "<exe folder>\\memstick\\PSP\\SAVEDATA\\ (installed builds: the path in installed.txt, else Documents\\PPSSPP\\)", "menuItem": "game screen › \"Savedata manager\"", "whatToCopy": "the save folder", "tag": "VERIFIED path; labels LIKELY"},
+    {"systems": ["VITA"], "emulator": "Vita3K", "windowsPath": "%APPDATA%\\Vita3K\\Vita3K\\ux0\\user\\00\\savedata\\<id>\\ (portable: <exe>\\portable\\fs\\)", "menuItem": "Save Data Manager › \"View Folder\"", "whatToCopy": "the save folder", "tag": "VERIFIED path; labels LIKELY"},
+    {"systems": ["MULTI"], "emulator": "RetroArch", "windowsPath": "<RetroArch folder>\\saves\\<core>\\ (sorted by core by default since v1.16)", "whatToCopy": "the .srm", "tag": "VERIFIED"},
+    {"systems": ["PC"], "emulator": "Ludusavi", "windowsPath": "the folder given to --path", "menuItem": "ludusavi backup --force --path <DIR> \"<Game Title>\"", "whatToCopy": "the game's backup folder or zip", "tag": "VERIFIED"},
+    {"systems": ["PC"], "emulator": "Cracked / pre-installed release", "windowsPath": "depends on the emulator: %APPDATA%\\GSE Saves\\<appid>\\ [VERIFIED], C:\\Users\\Public\\Documents\\Steam\\CODEX\\<appid>\\ [LIKELY], or the game folder via local_save_path", "whatToCopy": "the <appid> folder", "tag": "mixed"}
+  ],
+  "steamEmulatorRoots": [
+    {"pattern": "users/Public/Documents/Steam/CODEX", "name": "CODEX", "tag": "LIKELY"},
+    {"pattern": "users/Public/Documents/Steam/RUNE", "name": "RUNE", "tag": "LIKELY"},
+    {"pattern": "users/{user}/AppData/Roaming/Steam/CODEX", "name": "CODEX", "tag": "LIKELY"},
+    {"pattern": "users/{user}/AppData/Roaming/Goldberg SteamEmu Saves", "name": "Goldberg", "tag": "LIKELY", "note": "The original Goldberg readme (gbe_fork z_original_repo_files/Readme_release.txt) names this default folder."},
+    {"pattern": "users/{user}/AppData/Roaming/GSE Saves", "name": "GSE (gbe_fork)", "tag": "VERIFIED", "note": "gbe_fork local_storage.cpp: saves_folder_name = \"GSE Saves\" under CSIDL_APPDATA."},
+    {"pattern": "users/Public/Documents/EMPRESS", "name": "EMPRESS", "tag": "GUESS", "note": "Community knowledge."},
+    {"pattern": "users/Public/Documents/CPY_SAVES", "name": "CPY", "tag": "GUESS", "note": "Community knowledge."},
+    {"pattern": "users/{user}/AppData/Roaming/SmartSteamEmu", "name": "SmartSteamEmu", "tag": "GUESS", "note": "Community knowledge."},
+    {"pattern": "users/Public/Documents/OnlineFix", "name": "OnlineFix", "tag": "LIKELY"},
+    {"pattern": "ProgramData/Steam/*", "name": "RLD", "tag": "GUESS", "note": "An RLD-style steam_api.ini keeps data under C:\\ProgramData\\Steam\\<UserName>\\<AppId>\\ (VERIFIED from that release's ini); whether saves live there, not only stats, is a guess."}
+  ],
+  "portableSaveConfigs": [
+    {"file": "steam_settings/configs.user.ini", "section": "user::saves", "key": "local_save_path", "name": "GSE (gbe_fork)", "tag": "VERIFIED", "note": "Absolute, or relative to the dll. When set, the emulator ignores its global save folder (gbe_fork example config)."},
+    {"file": "local_save.txt", "name": "Goldberg", "tag": "LIKELY", "note": "The file holds the name of the save folder, which sits next to the dll (original Goldberg readme)."}
+  ]
+}
