@@ -44,8 +44,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** One bottle in a PC app's list. [key] is "<data root index>/<drive_c path>"; [where] is the bottle's folder. */
-data class BottleRow(val key: String, val label: String, val where: String, val saves: String, val changed: String)
+/**
+ * One bottle in a PC app's list. [key] is "<data root index>/<drive_c path>"; [where] is the bottle's folder; [games]
+ * are the games found in a container that holds several ([containerGames]).
+ */
+data class BottleRow(val key: String, val label: String, val where: String, val saves: String, val changed: String, val games: String? = null)
 
 sealed interface PcAppUi {
     data class Loading(val text: String) : PcAppUi
@@ -58,9 +61,9 @@ sealed interface PcAppUi {
 }
 
 /**
- * A PC-game app (GameHub Lite / BannerHub, Winlator Cmod / Ludashi): its Wine bottles, each labelled by the game
- * found inside, else its nickname, else its own name (design §5.6). Steam-emulator saves are counted after the list
- * shows, one bottle at a time, so the list never waits for a slow folder.
+ * A PC-game app (GameHub Lite / BannerHub, Winlator Cmod / Ludashi): its Wine bottles, each labelled by [bottleLabel]
+ * (design §5.6). Steam-emulator saves are counted after the list shows, one bottle at a time, so the list never waits
+ * for a slow folder.
  */
 class PcAppModel(app: AppContext, val emu: InstalledEmulator) : Dest(app) {
     override val title: String get() = emu.entry.displayName
@@ -157,7 +160,14 @@ class PcAppModel(app: AppContext, val emu: InstalledEmulator) : Dest(app) {
             val scan = scans[f.key]
             val nickname = engine.prefs.nickname(bottleNicknameKey(emu.key, f.bottle))
             val bad = f.key in failed
-            BottleRow(f.key, bottleLabel(foundGame(scan), nickname, f.bottle.label), bottleFolder(f.bottle, rule).value, savesMeta(scan, bad), lastChange(scan, bad))
+            BottleRow(
+                f.key,
+                bottleLabel(rule, scan, nickname, f.bottle.label),
+                bottleFolder(f.bottle, rule).value,
+                savesMeta(scan, bad),
+                lastChange(scan, bad),
+                games = containerGames(rule, scan),
+            )
         }
         ui = PcAppUi.Loaded(rows, notes, looked)
     }
@@ -227,7 +237,7 @@ fun PcAppScreen(app: String, ui: PcAppUi, list: LazyListState, focus: FocusMemor
                         row.label,
                         onClick = { onOpen(row.key) },
                         modifier = Modifier.focusSlot(focus, row.key, first = i == 0),
-                        supporting = row.where,
+                        supporting = listOfNotNull(row.games, row.where).joinToString(" · "),
                         trailing = {
                             Meta(row.saves)
                             Meta(row.changed, width = 88.dp)

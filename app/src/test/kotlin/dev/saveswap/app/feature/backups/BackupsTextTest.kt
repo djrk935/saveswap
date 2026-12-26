@@ -45,7 +45,8 @@ class BackupsTextTest {
         time: String = "2026-12-25T21:14:03+01:00",
         existed: Boolean = true,
         scope: BackupScope = BackupScope.WHOLE_UNIT,
-    ) = BackupManifest(1, EDEN, unitPath, UnitKind.FOLDER, scope, existed, gameKey, time, "save.zip", emptyList(), emptyList(), emptyList(), emptyList())
+        source: String? = "save.zip",
+    ) = BackupManifest(1, EDEN, unitPath, UnitKind.FOLDER, scope, existed, gameKey, time, source, emptyList(), emptyList(), emptyList(), emptyList())
 
     private fun info(manifest: BackupManifest?, name: String = "2026-12-25_21-14-03.zip", folder: String = "eden_dev.eden.eden_emulator") =
         BackupInfo(File("/sdcard/SaveSwap/Backups/$folder/unit-1/$name"), "Backups/$folder/unit-1/$name", folder, "unit-1", manifest, "Bad zip".takeIf { manifest == null })
@@ -110,6 +111,17 @@ class BackupsTextTest {
         assertEquals("Bad zip.", broken.supporting)
         assertEquals("12.4 MB", broken.size)
         assertEquals("Backups/duckstation/unit-1/copy.zip", broken.key)
+    }
+
+    @Test
+    fun rowsSayWhatEachBackupCameBefore() {
+        // The game key leads only when the title is a nickname, then the file; the save's path stays on Backup detail.
+        assertEquals("0100F2C0115B6000 · save.zip · before replacing", rowOf(listed(info(manifest()))).supporting)
+        assertEquals("save.zip · before replacing", rowOf(listed(info(manifest()), game = "0100F2C0115B6000")).supporting)
+        assertEquals("0100F2C0115B6000 · save.zip · before adding", rowOf(listed(info(manifest(existed = false)))).supporting)
+        val putBack = manifest(source = "Backups/eden_dev.eden.eden_emulator/0100F2C0115B6000-1a2b3c4d/2026-12-24_08-30-12.zip")
+        assertEquals("0100F2C0115B6000 · 2026-12-24_08-30-12.zip · before restoring", rowOf(listed(info(putBack))).supporting)
+        assertEquals("Before a change", rowOf(listed(info(manifest(gameKey = null, source = null)))).supporting)
     }
 
     @Test
@@ -196,6 +208,15 @@ class BackupsTextTest {
         assertFalse(broken.canRestore)
         assertNull(broken.restoreNote)
         assertTrue(broken.notice!!.error)
+    }
+
+    /** One change at a time: while another is written, Restore and Delete wait for it. */
+    @Test
+    fun restoreWaitsWhileAnotherChangeIsWritten() {
+        val waiting = backupUi(listed(info(manifest())), null, installed = true, installedKeys = listOf(EDEN), writing = true)
+        assertFalse(waiting.canRestore)
+        assertTrue(waiting.writing)
+        assertEquals("Another change is still being written", waiting.restoreNote)
     }
 
     private companion object {

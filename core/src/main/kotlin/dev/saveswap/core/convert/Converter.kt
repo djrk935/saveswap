@@ -47,6 +47,8 @@ enum class BackupScope { WHOLE_UNIT, TOUCHED_FILES }
  * Where the save goes. [path] is the unit: a folder for [UnitKind.FOLDER], a file for FILE and CARD.
  * [exists] is false when the Thor has no save for this game yet ("add" mode, design §5.4).
  * [options] carries per-target choices, e.g. "drastic.form" = "footer" | "raw".
+ * [root] identifies the data root [path] is relative to (the app passes its absolute path), so the same path in two
+ * roots keeps two sets of backups; null when unknown (tests, and backups made before roots were recorded).
  */
 class Target(
     val vfs: Vfs,
@@ -57,6 +59,7 @@ class Target(
     val gameKey: String?,
     val options: Map<String, String> = emptyMap(),
     val backupScope: BackupScope = BackupScope.WHOLE_UNIT,
+    val root: String? = null,
 )
 
 /** What a converter recognised in a source. [summary] is shown to the user, e.g. "Ryujinx save, 14 files, 12.6 MB". */
@@ -85,6 +88,9 @@ class FileWrite(val dst: RelPath, val content: Content)
  * Order of execution: [deletes], then [mkdirs] (parents first), then [writes]. Every write and delete
  * is inside [Target.path]. [mkdirs] may also hold missing ancestors of a unit that doesn't exist yet
  * (a new game's folder chain); everything else in [mkdirs] is inside a FOLDER unit.
+ * [unitEntries] is what an existing FOLDER unit held when the plan was made: the path of every file and folder
+ * under it, folders ending in '/' ([Plans.folderPlan] fills it). A write refuses the plan when the unit no longer
+ * holds exactly these. Null when the plan doesn't depend on it (a new unit, or a file rewritten whole).
  */
 class WritePlan(
     val target: Target,
@@ -93,6 +99,7 @@ class WritePlan(
     val writes: List<FileWrite>,
     val warnings: List<String>,
     val needsSecondConfirm: Boolean,
+    val unitEntries: Set<String>? = null,
 ) {
     /** Throws [ConvertException] when the plan would touch anything outside the unit, or writes nothing. */
     fun validate() {

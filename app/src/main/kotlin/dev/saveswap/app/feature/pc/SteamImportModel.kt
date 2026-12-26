@@ -121,7 +121,9 @@ class SteamImportModel(
         ) {
             val working = "Checking the save…"
             step = choosing?.copy(working = working, problem = null) ?: PickStep.Working(working)
-            val plan = withContext(Dispatchers.IO) { importer.plan(pick().source, info, bottle, folder, exists, opened.emu.key) }
+            val plan = withContext(Dispatchers.IO) {
+                importer.plan(pick().source, info, bottle, folder, exists, opened.emu.key, opened.rootOf(bottle.vfs)?.id)
+            }
             val from = pick().source.displayName
             handOver { staged ->
                 WriteJob.Write(

@@ -32,8 +32,12 @@ data class EdenUsers(val nand: Place, val currentUser: Int, val profiles: List<E
     val current: EdenProfile? get() = profiles?.let { EdenProfiles.current(it, currentUser) }
 }
 
-/** An emulator's data root (where its save units sit), notes for the user, and for the Eden family its [EdenUsers]. */
-data class DataRootResult(val root: Place, val notes: List<String>, val eden: EdenUsers? = null)
+/**
+ * An emulator's data root (where its save units sit), notes for the user, and for the Eden family its [EdenUsers].
+ * [unused]: the emulator keeps no saves in [root] after all (RetroArch set to save next to each game), so this route
+ * has no data root; [notes] say what to do instead.
+ */
+data class DataRootResult(val root: Place, val notes: List<String>, val eden: EdenUsers? = null, val unused: Boolean = false)
 
 /** Finds an emulator's data root below one of its routes (design §5.3). */
 object DataRoots {
@@ -60,7 +64,9 @@ object DataRoots {
      *   getExternalFilesDir(null)]. [DataRootResult.eden] tells which profile is current.
      * - RETROARCH_CFG: retroarch.cfg read through [internal], a [Vfs] rooted at [INTERNAL_STORAGE] (Shizuku), since it
      *   sits in Android/data. An empty value or "default" (that exact case) means the default; so does a folder that
-     *   doesn't exist [VERIFIED in source: RetroArch configuration.c, savefile_directory].
+     *   doesn't exist [VERIFIED in source: RetroArch configuration.c, savefile_directory]. With savefiles_in_content_dir
+     *   "true", RetroArch saves next to each game and ignores that folder, so the result is [DataRootResult.unused]
+     *   [VERIFIED in research: RetroArch runloop.c].
      *
      * A config file that can't be read, or a value that isn't a plain absolute path ("." or ".." segments are
      * refused), gives the default with a note. Throws [IllegalArgumentException] when [baseAbsolute] isn't an absolute
@@ -89,6 +95,9 @@ private const val MAX_CONFIG_BYTES = 1L shl 20
 
 // The Eden family's settings file below the emulator's user folder [VERIFIED in research: <root>/config/config.ini].
 private const val EDEN_CONFIG = "config/config.ini"
+
+// RetroArch's switch for saving next to each game (it writes "true" or "false").
+private const val SAVES_IN_CONTENT_DIR = "savefiles_in_content_dir"
 //noinspection SdCardPath: these are the aliases being mapped to INTERNAL_STORAGE, not paths to use
 private val ALIASES = listOf("/sdcard", "/storage/self/primary", "/mnt/sdcard")
 
@@ -136,6 +145,10 @@ private class Finder(val vfs: Vfs, val base: RelPath, val baseAbs: String?, val 
             return DataRootResult(Place.InRoute(default), notes)
         }
         val ini = IniFile.parse(bytes)
+        if (ini.get("", SAVES_IN_CONTENT_DIR)?.removeSurrounding("\"") == "true") {
+            notes += "RetroArch is set to keep saves next to your games, so it doesn't use its saves folder. Add your ROM folders."
+            return DataRootResult(Place.InRoute(default), notes, unused = true)
+        }
         val value = keys.asSequence()
             .mapNotNull { ini.get("", it)?.removeSurrounding("\"") }
             .firstOrNull { it.isNotEmpty() && it != "default" }

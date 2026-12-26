@@ -4,10 +4,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -25,7 +29,7 @@ import dev.saveswap.core.model.GameSystem
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** One game's save at both Thor sizes: ready to replace, blocked by access or a read-only route, refused, picking, busy. */
+/** One game's save at both Thor sizes: ready to replace, blocked by access or a read-only route, refused, picking, busy, waiting. */
 class GameShots : ShotTest() {
     @Test
     fun main() = shoot("game-main") { Zelda(zelda) }
@@ -79,6 +83,24 @@ class GameShots : ShotTest() {
 
     @Test
     fun busy() = shoot("game-busy") { Zelda(zelda.copy(busy = "Checking 0100F2C0115B6000.zip…")) }
+
+    /** While another change is written Replace, Export and Undo wait, and the D-pad moves from Replace to the notice and back. */
+    @Test
+    fun writing() {
+        var writing by mutableStateOf(false)
+        shoot("game-writing", keyboard = true, act = {
+            val replace = compose.onNodeWithText(REPLACE)
+            replace.assertIsFocused()
+            writing = true
+            compose.waitForIdle()
+            listOf(REPLACE, "Export", "Undo last replace").forEach { compose.onNodeWithText(it).assertIsNotEnabled() }
+            compose.onNode(isFocused(), useUnmergedTree = true).assert(hasAnyDescendant(hasText("Another change is still being written")))
+            writing = false
+            compose.waitForIdle()
+            replace.assertIsFocused()
+            writing = true
+        }) { Zelda(zelda.copy(writing = writing)) }
+    }
 }
 
 private const val REPLACE = "Replace with newer save…"

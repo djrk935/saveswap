@@ -39,6 +39,8 @@ enum class HistoryAction {
  * @property backupPath the backup this line is about, relative to the SaveSwap folder: the one taken before the change,
  *   or the one deleted.
  * @property result how it ended.
+ * @property root the data root [unitPath] is in, see [dev.saveswap.core.convert.Target.root]; null when unknown, as
+ *   in lines written before roots were recorded.
  */
 @Serializable
 data class HistoryEntry(
@@ -53,6 +55,7 @@ data class HistoryEntry(
     val sourceName: String?,
     val backupPath: String?,
     val result: Outcome,
+    val root: String? = null,
 )
 
 /** The readable [entries] of the history, oldest first, and the 1-based numbers of the lines that couldn't be read. */

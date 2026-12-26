@@ -1,5 +1,8 @@
 package dev.saveswap.app.feature.emulator
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -19,10 +22,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import dev.saveswap.app.access.AllFilesAccess
 import dev.saveswap.app.data.InstalledEmulator
 import dev.saveswap.app.engine.DataRootView
 import dev.saveswap.app.engine.Opened
 import dev.saveswap.app.engine.UserException
+import dev.saveswap.app.feature.home.PICK_ON_STORAGE
 import dev.saveswap.app.nav.AppContext
 import dev.saveswap.app.nav.Dest
 import dev.saveswap.app.ui.Format
@@ -46,6 +51,7 @@ import dev.saveswap.app.ui.theme.Palette
 import dev.saveswap.app.ui.theme.focusRing
 import dev.saveswap.app.ui.theme.focusSlot
 import dev.saveswap.app.ui.theme.initialFocus
+import dev.saveswap.core.catalog.RouteKind
 import dev.saveswap.core.model.SaveUnit
 import dev.saveswap.core.model.UnitKind
 import kotlinx.coroutines.CancellationException
@@ -74,6 +80,7 @@ class EmulatorModel(app: AppContext, val emu: InstalledEmulator) : Dest(app) {
     override fun Content() {
         // Coming back from a game: its save may have changed, so re-read without blanking the list.
         LaunchedEffect(Unit) { load(quiet = ui.phase == Phase.READY) }
+        val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree(), ::picked)
         EmulatorScreen(
             name = title,
             ui = ui,
@@ -83,7 +90,21 @@ class EmulatorModel(app: AppContext, val emu: InstalledEmulator) : Dest(app) {
             onAdd = ::addSave,
             onProfile = ::showProfile,
             onRetry = { load(quiet = false) },
+            onPick = {
+                try {
+                    tree.launch(null)
+                } catch (e: Exception) {
+                    app.say(Format.problem(e))
+                }
+            },
         )
+    }
+
+    /** A folder picked from the error screen joins the emulator's data roots, as Home's folder pick does. */
+    private fun picked(tree: Uri?) {
+        if (tree == null) return // the user left the picker without choosing
+        if (!engine.addPickedFolder(emu, tree)) app.say(PICK_ON_STORAGE)
+        load(quiet = false)
     }
 
     @Composable
@@ -112,7 +133,11 @@ class EmulatorModel(app: AppContext, val emu: InstalledEmulator) : Dest(app) {
     private suspend fun read(): EmulatorUi {
         val o = engine.open(emu)
         if (o.roots.isEmpty()) {
-            return EmulatorUi(Phase.ERROR, error = o.notes.joinToString("\n").ifEmpty { "SaveSwap found none of ${o.name}'s save folders." })
+            return EmulatorUi(
+                Phase.ERROR,
+                error = o.notes.joinToString("\n").ifEmpty { "SaveSwap found none of ${o.name}'s save folders." },
+                canPick = canPickFolder(o, AllFilesAccess.isGranted()),
+            )
         }
         val notes = LinkedHashSet<String>(emu.entry.warnings + o.notes)
         val failures = ArrayList<String>()
@@ -186,9 +211,18 @@ class EmulatorModel(app: AppContext, val emu: InstalledEmulator) : Dest(app) {
 
 internal enum class Phase { LOADING, ERROR, READY }
 
+/**
+ * Whether the error screen offers to pick a folder: every data root [o] found was left out because the emulator keeps
+ * no saves there (RetroArch saving next to each game), and the emulator has a route whose folders the user picks.
+ */
+internal fun canPickFolder(o: Opened, allFiles: Boolean): Boolean =
+    allFiles && o.roots.isEmpty() && o.unused.isNotEmpty() && o.emu.entry.routes.any { it.kind == RouteKind.ALL_FILES && it.userPicks }
+
 internal data class EmulatorUi(
     val phase: Phase = Phase.LOADING,
     val error: String? = null,
+    /** On an error: a folder the user picks would give the emulator a data root. */
+    val canPick: Boolean = false,
     val subtitle: String? = null,
     /** Writes are blocked (no All files access, or a route that only reads). */
     val readOnly: Boolean = false,
@@ -228,12 +262,16 @@ internal fun EmulatorScreen(
     onAdd: (Int) -> Unit,
     onProfile: (Int, String) -> Unit,
     onRetry: () -> Unit,
+    onPick: () -> Unit = {},
 ) {
     when (ui.phase) {
         Phase.LOADING -> Loading("Reading $name's saves…")
         Phase.ERROR -> ScreenColumn {
             Notice("Can't read $name's saves", body = ui.error, tone = Tone.RED, action = {
-                SecondaryButton("Retry", onRetry, Modifier.initialFocus(), icon = Ic.refresh)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (ui.canPick) SecondaryButton("Pick a folder", onPick, Modifier.initialFocus(), icon = Ic.folder)
+                    SecondaryButton("Retry", onRetry, if (ui.canPick) Modifier else Modifier.initialFocus(), icon = Ic.refresh)
+                }
             })
         }
         Phase.READY -> LazyColumn(state = list, contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(RowGap)) {

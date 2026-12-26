@@ -61,8 +61,7 @@ data class BottleUi(val block: String?, val saves: SavesUi)
 
 /**
  * One bottle (design §5.6): the two ways a PC save comes in (a Ludusavi backup, or a Steam-emulator save folder)
- * and the Steam-emulator saves already in it. The title is the bottle's label: the game found inside, else the
- * user's nickname, else the bottle's own name.
+ * and the Steam-emulator saves already in it. The title is the bottle's label ([bottleLabel]).
  */
 class BottleModel(app: AppContext, val opened: Opened, val bottle: Bottle) : Dest(app) {
     /** Hands each new scan back to the bottle list, so its row matches this screen. */
@@ -90,7 +89,7 @@ class BottleModel(app: AppContext, val opened: Opened, val bottle: Bottle) : Des
     private var stale = true
     private var job: Job? = null
 
-    val label: String get() = bottleLabel(foundGame(scan), nickname, bottle.label)
+    val label: String get() = bottleLabel(rule, scan, nickname, bottle.label)
 
     override val title: String get() = label
     override val subtitle: String get() = "${opened.name} › bottle ${bottleFolder(bottle, rule).name}"
@@ -179,7 +178,7 @@ class BottleModel(app: AppContext, val opened: Opened, val bottle: Bottle) : Des
                 initial = nickname.orEmpty(),
                 onConfirm = ::rename,
                 onDismiss = { naming = false },
-                body = "Shown for this bottle when SaveSwap finds no game inside it. Leave it empty to remove it.",
+                body = "Only SaveSwap shows this name. Leave it empty to show ${bottleLabel(rule, scan, null, bottle.label)}.",
                 validate = ::nicknameProblem,
             )
         }

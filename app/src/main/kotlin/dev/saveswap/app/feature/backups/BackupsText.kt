@@ -8,6 +8,7 @@ import dev.saveswap.core.convert.BackupScope
 import dev.saveswap.core.fs.RelPath
 import dev.saveswap.core.parse.EdenProfile
 import dev.saveswap.core.pipeline.BackupInfo
+import dev.saveswap.core.pipeline.BackupManifest
 import dev.saveswap.core.pipeline.HistoryAction
 import dev.saveswap.core.pipeline.HistoryEntry
 import dev.saveswap.core.pipeline.Outcome
@@ -41,7 +42,7 @@ data class BackupNotice(val title: String, val body: String, val error: Boolean)
 data class BackupUi(
     val stub: StubInfo,
     val facts: List<Pair<String, String>>,
-    /** Restore can start: the backup is readable and its emulator installed. */
+    /** Restore can start: the backup is readable, its emulator installed, and no other change is being written. */
     val canRestore: Boolean,
     /** Why Restore is off, under the button. */
     val restoreNote: String? = null,
@@ -49,6 +50,8 @@ data class BackupUi(
     val preparing: Boolean = false,
     val askDelete: Boolean = false,
     val deleteBody: String = "",
+    /** Another change is being written: Restore and Delete wait for it (one at a time). */
+    val writing: Boolean = false,
 )
 
 /** A backup with what the screens show about it, read once on the IO thread. */
@@ -116,10 +119,28 @@ internal fun rowOf(item: Listed): BackupRow = BackupRow(
     key = item.info.path,
     serial = Format.serial(item.info.file)?.first ?: BLANK_SERIAL,
     title = item.game,
-    supporting = item.info.manifest?.unitPath ?: sentence(item.info.problem ?: "SaveSwap can't read this backup"),
+    supporting = item.info.manifest?.let { lineOf(it, item.game) } ?: sentence(item.info.problem ?: "SaveSwap can't read this backup"),
     date = Format.date(item.takenAt),
     size = Format.size(item.sizeBytes),
 )
+
+/**
+ * A backup's line in the list, from its manifest: its game key when the title is a nickname, the file of the change
+ * it was taken before, then that change ("0100F2C0115B6000 · save.zip · before replacing"). What tells backups apart
+ * comes first, so the largest text cuts only the end. Its path is on Backup detail.
+ */
+private fun lineOf(m: BackupManifest, title: String): String {
+    val source = m.sourceName?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+    val change = when {
+        source == null -> "a change"
+        // Restore and Undo name the backup they put back by its path in the SaveSwap folder.
+        m.sourceName?.startsWith("Backups/") == true -> "restoring"
+        !m.existed -> "adding"
+        else -> "replacing"
+    }
+    val parts = listOfNotNull(m.gameKey?.takeIf { it.isNotEmpty() && it != title }, source)
+    return if (parts.isEmpty()) "Before $change" else (parts + "before $change").joinToString(" · ")
+}
 
 /** [items] (newest first) grouped by the emulator folder they sit in, groups in order of their newest backup. */
 internal fun groupsOf(items: List<Listed>): List<BackupGroup> =
@@ -207,7 +228,10 @@ internal fun factsOf(item: Listed, before: String?): List<Pair<String, String>> 
 /** "Dec 25, 2026, 21:14", from the backup's name, else from its time. */
 internal fun whenOf(item: Listed): String = backupWhen(item.info.file) ?: Format.dateTime(item.takenAt)
 
-/** One backup's screen: [installed] says whether its emulator is installed; [installedKeys] are the installed builds. */
+/**
+ * One backup's screen: [installed] says whether its emulator is installed; [installedKeys] are the installed builds;
+ * [writing] that another change is being written.
+ */
 internal fun backupUi(
     item: Listed,
     before: String?,
@@ -215,17 +239,23 @@ internal fun backupUi(
     installedKeys: Collection<String>,
     preparing: Boolean = false,
     askDelete: Boolean = false,
+    writing: Boolean = false,
 ): BackupUi {
     val m = item.info.manifest
     val serial = Format.serial(item.info.file)
     return BackupUi(
         stub = StubInfo("${item.emulator} · ${item.game}", serial = serial?.first, date = serial?.second),
         facts = factsOf(item, before),
-        canRestore = m != null && installed,
-        restoreNote = if (m != null && !installed) installNote(item.emulator, m.emulatorId, installedKeys) else null,
+        canRestore = m != null && installed && !writing,
+        restoreNote = when {
+            writing -> "Another change is still being written"
+            m != null && !installed -> installNote(item.emulator, m.emulatorId, installedKeys)
+            else -> null
+        },
         notice = noticeOf(item.info),
         preparing = preparing,
         askDelete = askDelete,
         deleteBody = "The backup of ${item.game} from ${whenOf(item)} is deleted from SaveSwap/Backups. It can't be undone.",
+        writing = writing,
     )
 }

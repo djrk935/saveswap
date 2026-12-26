@@ -39,7 +39,13 @@ class Prefs(context: Context) {
         sp.edit { if (name.isNullOrBlank()) remove("nick:$id") else putString("nick:$id", name.trim()) }
     }
 
+    /** The history id of a change cut short that the user hasn't dismissed yet: Home keeps naming it after a restart. */
+    var cutShortUnseen: String?
+        get() = sp.getString(KEY_CUT_SHORT, null)
+        set(value) = sp.edit { if (value == null) remove(KEY_CUT_SHORT) else putString(KEY_CUT_SHORT, value) }
+
     private companion object {
         const val KEY_UNVERIFIED = "allow_unverified_writes"
+        const val KEY_CUT_SHORT = "cut_short_unseen"
     }
 }

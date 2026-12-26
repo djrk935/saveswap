@@ -10,6 +10,9 @@
     <uses-permission
         android:name="android.permission.INTERNET"
         tools:node="remove" />
+    <!-- WriteService: a write runs in the foreground, so leaving SaveSwap doesn't cut it short (rule 6). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Package visibility per catalog package, not QUERY_ALL_PACKAGES (design §5.3). -->
     <queries>
@@ -88,6 +91,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".app.engine.WriteService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

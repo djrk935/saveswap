@@ -7,6 +7,9 @@ import dev.saveswap.core.convert.BackupScope
 import dev.saveswap.core.model.UnitKind
 import dev.saveswap.core.pipeline.BackupInfo
 import dev.saveswap.core.pipeline.BackupManifest
+import dev.saveswap.core.pipeline.HistoryAction
+import dev.saveswap.core.pipeline.HistoryEntry
+import dev.saveswap.core.pipeline.Outcome
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,9 +18,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.Locale
 
-/** What a row click does, the count column, the newest-backup stub and the words of the access dialogs. */
+/** What a row click does, the count column, the newest-backup stub, a change cut short and the words of the access dialogs. */
 class HomeLogicTest {
     private val locale = Locale.getDefault()
 
@@ -48,6 +53,17 @@ class HomeLogicTest {
         assertEquals(RowAction.EXPLAIN, rowAction(Status.LOCKED, RouteKind.LOCKED, isPc = true, allFiles = true))
         assertEquals(RowAction.EXPLAIN, rowAction(Status.NOT_SUPPORTED, RouteKind.NOT_SUPPORTED, isPc = false, allFiles = true))
         assertEquals(RowAction.EXPLAIN, rowAction(Status.TAP_TO_ALLOW, null, isPc = false, allFiles = true))
+    }
+
+    @Test
+    fun secondLineNeverRepeatsTheName() {
+        assertEquals("PPSSPP Gold", supportingText("PPSSPP", "PPSSPP Gold", RouteKind.ALL_FILES))
+        assertEquals("Folder grant", supportingText("Eden", "Eden", RouteKind.PROVIDER))
+        assertEquals("All files access", supportingText("melonDS", "MelonDS", RouteKind.ALL_FILES))
+        assertEquals("Through Shizuku", supportingText("DuckStation", "DuckStation", RouteKind.SHIZUKU))
+        assertEquals("Can't be reached without root", supportingText("GameHub", "GameHub", RouteKind.LOCKED))
+        assertEquals("No way into its saves yet", supportingText("Kenji-NX", "Kenji-NX", RouteKind.NOT_SUPPORTED))
+        assertEquals("No way into its saves yet", supportingText("Kenji-NX", "", null))
     }
 
     @Test
@@ -101,6 +117,23 @@ class HomeLogicTest {
         val backup = backup(manifest("melonds", null))
         assertNull(nicknameKey(backup))
         assertEquals("melonDS · Pokemon-1a2b3c4d", stubOf(backup, "melonDS", null).detail)
+    }
+
+    @Test
+    fun aChangeCutShortSaysWhatItWasDoingAndWhen() {
+        // A history time as the device writes it: its own clock, with its zone's offset.
+        val time = LocalDateTime.parse("2020-12-25T21:14:03").atZone(ZoneId.systemDefault()).toOffsetDateTime().toString()
+        val unit = "nand/user/save/0000000000000000/0100F2C0115B6000"
+        val entry = HistoryEntry(
+            "1", time, HistoryAction.REPLACE, "eden@dev.eden.eden_emulator", unit, "0100F2C0115B6000-1a2b3c4d", UnitKind.FOLDER,
+            "0100F2C0115B6000", "0100F2C0115B6000.zip", "Backups/eden_dev.eden.eden_emulator/0100F2C0115B6000-1a2b3c4d/x.zip", Outcome.RESTORE_FAILED,
+        )
+        val kept = "The save may be half-written. Its backup from just before is kept."
+        assertEquals("SaveSwap stopped while replacing 0100F2C0115B6000 in Eden on Dec 25, 2020, 21:14. $kept", cutShortText(entry, "Eden"))
+        // Without a game key the save goes by its path.
+        assertEquals("SaveSwap stopped while adding $unit to Eden on Dec 25, 2020, 21:14. $kept", cutShortText(entry.copy(action = HistoryAction.ADD, gameKey = null), "Eden"))
+        // A time that can't be read leaves the change named.
+        assertEquals("SaveSwap stopped while restoring 0100F2C0115B6000 in Eden. $kept", cutShortText(entry.copy(action = HistoryAction.RESTORE, time = "yesterday"), "Eden"))
     }
 
     @Test

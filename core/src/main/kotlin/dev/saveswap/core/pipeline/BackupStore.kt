@@ -49,6 +49,8 @@ data class BackupFile(val path: String, val size: Long, val sha256: String)
  * @property createdFiles files the change creates (recorded unless this is a whole-unit backup of an existing unit).
  * @property createdFolders folders the change creates, parents first: each planned folder and every missing folder
  *   above it (a new unit's missing ancestors included), since creating a folder creates those too.
+ * @property root the data root [unitPath] is in ([Target.root]); null when unknown, as in backups made before roots
+ *   were recorded.
  */
 @Serializable
 data class BackupManifest(
@@ -65,6 +67,7 @@ data class BackupManifest(
     val folders: List<String>,
     val createdFiles: List<String>,
     val createdFolders: List<String>,
+    val root: String? = null,
 )
 
 /**
@@ -94,7 +97,7 @@ class BackupStore(val saveSwapDir: File, private val clock: Clock) {
     val backupsDir: File = File(saveSwapDir, "Backups")
 
     /** Where [target]'s backups go, relative to [saveSwapDir] ("Backups/<emulator id>/<unit id>"), for the replace preview. */
-    fun backupFolder(target: Target): String = "Backups/${safeName(target.emulatorId)}/${unitId(target.path, target.gameKey)}"
+    fun backupFolder(target: Target): String = "Backups/${safeName(target.emulatorId)}/${unitId(target.path, target.gameKey, target.root)}"
 
     /**
      * Backs up what [change] is about to alter in [target] (design §5.4 step 5), then reopens the zip and checks every
@@ -173,7 +176,7 @@ class BackupStore(val saveSwapDir: File, private val clock: Clock) {
         }
 
         val now = ZonedDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS)
-        val file = createUnique(File(File(backupsDir, safeName(target.emulatorId)), unitId(unit, target.gameKey)), STAMP.format(now))
+        val file = createUnique(File(File(backupsDir, safeName(target.emulatorId)), unitId(unit, target.gameKey, target.root)), STAMP.format(now))
         val hashing = HashingVfs(vfs)
         val records = ArrayList<Pair<String, BackupFile>>()
         var manifest: BackupManifest? = null
@@ -208,6 +211,7 @@ class BackupStore(val saveSwapDir: File, private val clock: Clock) {
                 folders = folders.map { it.value },
                 createdFiles = createdFiles.map { it.value },
                 createdFolders = createdFolders.map { it.value },
+                root = target.root,
             )
             val bytes = PipelineJson.encodeToString(BackupManifest.serializer(), m).toByteArray(Charsets.UTF_8)
             if (bytes.size > MAX_MANIFEST_BYTES) throw IOException("The list of files to back up is too long")
@@ -266,7 +270,7 @@ class BackupStore(val saveSwapDir: File, private val clock: Clock) {
         if (e.isSymlink || e.isDirectory != (target.kind == UnitKind.FOLDER)) throw IOException("${target.path} isn't the save expected; refresh the list")
         if (e.isDirectory) target.vfs.walk(target.path).firstOrNull { it.isSymlink }?.let { throw linkRefused(it.path) }
         val stamp = STAMP.format(ZonedDateTime.now(clock))
-        val file = createUnique(File(saveSwapDir, "Exports"), "${safeName(target.emulatorId)}-${unitId(target.path, target.gameKey)}-$stamp")
+        val file = createUnique(File(saveSwapDir, "Exports"), "${safeName(target.emulatorId)}-${unitId(target.path, target.gameKey, target.root)}-$stamp")
         writeVerified(file, { zip ->
             if (target.kind == UnitKind.FOLDER) {
                 zip.writeTree(target.vfs, target.path, target.path.name.ifEmpty { "save" } + "/")
@@ -341,11 +345,13 @@ class BackupStore(val saveSwapDir: File, private val clock: Clock) {
 
         /**
          * The folder name for one unit's backups: [gameKey] (else the unit's name) cut to [A-Za-z0-9._-] and 60
-         * characters, a '-', then the first 8 hex digits of the SHA-256 of [unitPath]. One game key can name several
-         * units (Eden profiles, RetroArch cores), so the unit path is the identity.
+         * characters, a '-', then the first 8 hex digits of the SHA-256 of [unitPath], or of [root], a newline and
+         * [unitPath] when the data root is known ([Target.root]). One game key can name several units (Eden profiles,
+         * RetroArch cores), and one unit path can be in several data roots, so the root and path are the identity.
          */
-        fun unitId(unitPath: RelPath, gameKey: String?): String {
-            val hash = Hashes.toHex(MessageDigest.getInstance("SHA-256").digest(unitPath.value.toByteArray(Charsets.UTF_8)))
+        fun unitId(unitPath: RelPath, gameKey: String?, root: String? = null): String {
+            val identity = if (root == null) unitPath.value else root + "\n" + unitPath.value
+            val hash = Hashes.toHex(MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8)))
             return safeName(gameKey?.takeIf { it.isNotEmpty() } ?: unitPath.name) + "-" + hash.take(8)
         }
 

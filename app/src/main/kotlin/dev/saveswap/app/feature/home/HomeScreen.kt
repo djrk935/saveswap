@@ -1,6 +1,7 @@
 package dev.saveswap.app.feature.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,8 +12,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import dev.saveswap.app.access.ShizukuAccess
 import dev.saveswap.app.access.Status
+import dev.saveswap.app.feature.apply.ApplyNotice
 import dev.saveswap.app.ui.Ic
 import dev.saveswap.app.ui.components.ConfirmDialog
 import dev.saveswap.app.ui.components.EmptyState
@@ -24,6 +27,7 @@ import dev.saveswap.app.ui.components.PrimaryButton
 import dev.saveswap.app.ui.components.QuietButton
 import dev.saveswap.app.ui.components.RowGap
 import dev.saveswap.app.ui.components.ScreenPadding
+import dev.saveswap.app.ui.components.SecondaryButton
 import dev.saveswap.app.ui.components.StatusChip
 import dev.saveswap.app.ui.components.Stub
 import dev.saveswap.app.ui.components.StubInfo
@@ -36,15 +40,15 @@ import dev.saveswap.app.ui.theme.focusSlot
 import dev.saveswap.app.ui.theme.initialFocus
 import dev.saveswap.app.ui.theme.showWholeOnFocus
 
-/** One installed emulator as its row shows it: always code, name, app label, status, then the save count. */
+/** One installed emulator as its row shows it: always code, name, a second line, status, then the save count. */
 data class EmulatorRow(
     /** InstalledEmulator.key. */
     val key: String,
     /** The boxed system code: "NSW", "GC·WII". */
     val code: String,
     val name: String,
-    /** The app's own launcher label. */
-    val appLabel: String,
+    /** The app's own launcher label when it differs from [name], else how SaveSwap reaches the saves ("Folder grant"). */
+    val supporting: String,
     val status: Status,
     /** "14 saves", or blank so the column keeps its place. */
     val count: String,
@@ -60,11 +64,17 @@ data class HomeUi(
     val newest: StubInfo? = null,
     /** Without All files access nothing can be backed up, so nothing is written. */
     val allFilesOff: Boolean = false,
+    /** A change cut short before this start, in words: a notice at the top until the user dismisses it. */
+    val cutShort: String? = null,
+    /** A change that ended unseen, its screens closed while it ran, and wasn't applied: a notice until dismissed. */
+    val lastRun: ApplyNotice? = null,
 )
 
 /**
  * The Emulators screen (the brief's first viewport): the newest backup stub, then every installed emulator with its
- * status and save count. A on a row runs [onRow] with the row's key; the model decides what that does.
+ * status and save count. A on a row runs [onRow] with the row's key; the model decides what that does. Above them,
+ * a change cut short, with [onOpenCutShort] to its backup (when it has one) and [onDismissCutShort], and a change
+ * that ended unseen, with [onDismissLastRun]. While a notice shows, the D-pad starts on its first action.
  */
 @Composable
 fun HomeScreen(
@@ -75,9 +85,12 @@ fun HomeScreen(
     onBackups: () -> Unit,
     onAllFiles: () -> Unit,
     onRefresh: () -> Unit,
+    onOpenCutShort: (() -> Unit)? = null,
+    onDismissCutShort: () -> Unit = {},
+    onDismissLastRun: () -> Unit = {},
 ) {
     when {
-        ui.rows.isNotEmpty() -> EmulatorList(ui, list, focus, onRow, onBackups, onAllFiles)
+        ui.rows.isNotEmpty() -> EmulatorList(ui, list, focus, onRow, onBackups, onAllFiles, onOpenCutShort, onDismissCutShort, onDismissLastRun)
         ui.loading -> Loading("Looking for emulators…")
         ui.error != null -> EmptyState(
             "Couldn't list your emulators",
@@ -103,13 +116,45 @@ private fun EmulatorList(
     onRow: (String) -> Unit,
     onBackups: () -> Unit,
     onAllFiles: () -> Unit,
+    onOpenCutShort: (() -> Unit)?,
+    onDismissCutShort: () -> Unit,
+    onDismissLastRun: () -> Unit,
 ) {
+    // A notice leads on the D-pad: focus on a row further down would scroll the notice's words out of view.
+    val noticeLeads = ui.cutShort != null || ui.lastRun != null
     LazyColumn(
         Modifier.fillMaxSize(),
         state = list,
         contentPadding = ScreenPadding,
         verticalArrangement = Arrangement.spacedBy(RowGap),
     ) {
+        ui.cutShort?.let { body ->
+            item(key = "cut-short") {
+                Notice(
+                    "A change was cut short",
+                    Modifier.padding(bottom = RowGap).showWholeOnFocus(),
+                    body = body,
+                    tone = Tone.MARIGOLD,
+                    action = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (onOpenCutShort != null) SecondaryButton("Open the backup", onOpenCutShort, Modifier.initialFocus(), icon = Ic.backups)
+                            QuietButton("Dismiss", onDismissCutShort, if (onOpenCutShort == null) Modifier.initialFocus() else Modifier)
+                        }
+                    },
+                )
+            }
+        }
+        ui.lastRun?.let { run ->
+            item(key = "last-run") {
+                Notice(
+                    run.title,
+                    Modifier.padding(bottom = RowGap).showWholeOnFocus(),
+                    body = run.body,
+                    tone = Tone.RED,
+                    action = { QuietButton("Dismiss", onDismissLastRun, if (ui.cutShort == null) Modifier.initialFocus() else Modifier) },
+                )
+            }
+        }
         ui.newest?.let { stub ->
             item(key = "newest") {
                 Stub(stub, Modifier.padding(bottom = RowGap).focusSlot(focus, "newest", first = false), onClick = onBackups)
@@ -131,8 +176,8 @@ private fun EmulatorList(
             ListRow(
                 row.name,
                 onClick = { onRow(row.key) },
-                modifier = Modifier.focusSlot(focus, row.key, first = i == 0),
-                supporting = row.appLabel,
+                modifier = Modifier.focusSlot(focus, row.key, first = i == 0 && !noticeLeads),
+                supporting = row.supporting,
                 leading = { SystemCode(row.code) },
                 trailing = {
                     StatusChip(row.status)

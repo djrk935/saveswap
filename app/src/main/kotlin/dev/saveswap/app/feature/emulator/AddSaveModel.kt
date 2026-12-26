@@ -8,6 +8,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -36,6 +37,7 @@ import dev.saveswap.app.ui.components.ScreenColumn
 import dev.saveswap.app.ui.components.StockChip
 import dev.saveswap.app.ui.components.TextDialog
 import dev.saveswap.app.ui.components.Tone
+import dev.saveswap.app.ui.components.WritingNotice
 import dev.saveswap.app.ui.components.rememberSourcePicker
 import dev.saveswap.app.ui.theme.Palette
 import dev.saveswap.app.ui.theme.focusRing
@@ -101,11 +103,14 @@ class AddSaveModel(app: AppContext, val opened: Opened, val root: DataRootView) 
                 fields = if (rule != null && pickName != null) addFields(rule, values, profiles) else emptyList(),
                 note = if (needsProfile && profiles.size == 1) noProfiles(opened.name) else null,
                 empty = rule == null,
+                writing = engine.busy,
             )
         }
 
     @Composable
     override fun Content() {
+        // Shown again through the rail: access or the writes switch may have changed in Settings meanwhile.
+        LaunchedEffect(Unit) { block = engine.block(opened) }
         val context = LocalContext.current
         val picker = rememberSourcePicker(onFile = { pick(it, folder = false) }, onFolder = { pick(it, folder = true) })
         val ui = ui
@@ -286,6 +291,8 @@ internal data class AddSaveUi(
     val note: String?,
     /** No kind of save of this emulator can be added. */
     val empty: Boolean = false,
+    /** Another change is being written: picking waits for it (one at a time). */
+    val writing: Boolean = false,
 )
 
 internal data class PickUi(val name: String, val detail: String)
@@ -498,8 +505,10 @@ internal fun AddSaveScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.Ink2,
             )
+            // While another change is written, this holds the D-pad; the pickers take it back after.
+            if (ui.writing) WritingNotice(Modifier.initialFocusIf(formLeads))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PickButtons(onPickFile, onPickFolder, enabled = writable, modifier = Modifier.initialFocusIf(formLeads))
+                PickButtons(onPickFile, onPickFolder, enabled = writable && !ui.writing, modifier = Modifier.initialFocusIf(formLeads && !ui.writing))
             }
         } else {
             ListRow(

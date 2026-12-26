@@ -96,9 +96,11 @@ class N3dsSaveConverter : Converter {
         // plan that folder, then hand the plan back for the whole unit.
         val folder = target.path.resolve(SAVE_DIR)
         val exists = refuseOnError { target.vfs.stat(folder) } != null
-        val inner = Target(target.vfs, target.emulatorId, UnitKind.FOLDER, folder, exists, target.gameKey, target.options, target.backupScope)
+        val inner = Target(target.vfs, target.emulatorId, UnitKind.FOLDER, folder, exists, target.gameKey, target.options, target.backupScope, target.root)
         val plan = Plans.folderPlan(source, save.tree, inner, warnings = warnings, needsSecondConfirm = warning != null)
-        return WritePlan(target, plan.deletes, plan.mkdirs, plan.writes, plan.warnings, plan.needsSecondConfirm)
+        // The write re-walks the whole unit, so the stale check needs the unit's entries, not the inner folder's.
+        val entries = if (target.exists) refuseOnError { Plans.unitEntries(target.vfs, target.path) } else null
+        return WritePlan(target, plan.deletes, plan.mkdirs, plan.writes, plan.warnings, plan.needsSecondConfirm, entries)
             .also { it.validate() }
     }
 

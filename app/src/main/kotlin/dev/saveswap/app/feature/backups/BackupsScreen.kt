@@ -20,7 +20,7 @@ import dev.saveswap.app.feature.apply.lead
 import dev.saveswap.app.feature.apply.sentence
 import dev.saveswap.app.ui.Ic
 import dev.saveswap.app.ui.components.ConfirmDialog
-import dev.saveswap.app.ui.components.DangerButton
+import dev.saveswap.app.ui.components.DestructiveButton
 import dev.saveswap.app.ui.components.EmptyState
 import dev.saveswap.app.ui.components.Facts
 import dev.saveswap.app.ui.components.GroupHeading
@@ -47,8 +47,8 @@ private val SerialWidth = 48.dp
 private val DateWidth = 100.dp
 
 /**
- * Every backup in SaveSwap/Backups, newest first, grouped by emulator. Each row: the serial, the game, the save's
- * path, then the date and size. Without All files access, the step that turns it on.
+ * Every backup in SaveSwap/Backups, newest first, grouped by emulator. Each row: the serial, the game, the change it
+ * was taken before, then the date and size. Without All files access, the step that turns it on.
  */
 @Composable
 fun BackupsScreen(
@@ -121,8 +121,8 @@ interface BackupActions {
 }
 
 /**
- * One backup: its stub, Restore and Delete, then its facts. The facts sit below the last button, so the block takes
- * focus, which lets the D-pad scroll to it.
+ * One backup: its stub and Restore, its facts, then Delete, last and outlined, so removing a backup takes a deliberate
+ * scroll down. The facts block takes focus, which lets the D-pad scroll through it.
  */
 @Composable
 fun BackupScreen(state: BackupUi, on: BackupActions) {
@@ -130,13 +130,10 @@ fun BackupScreen(state: BackupUi, on: BackupActions) {
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Stub(state.stub, Modifier.widthIn(max = 320.dp))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (state.preparing) {
-                        BusyButton("Restore")
-                    } else {
-                        PrimaryButton("Restore", on::restore, Modifier.lead(state.canRestore), icon = Ic.restore, enabled = state.canRestore)
-                    }
-                    DangerButton("Delete", on::startDelete, icon = Ic.delete)
+                if (state.preparing) {
+                    BusyButton("Restore")
+                } else {
+                    PrimaryButton("Restore", on::restore, Modifier.lead(state.canRestore), icon = Ic.restore, enabled = state.canRestore)
                 }
                 state.restoreNote?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.Ink2, textAlign = TextAlign.End)
@@ -146,6 +143,7 @@ fun BackupScreen(state: BackupUi, on: BackupActions) {
         state.notice?.let { Notice(it.title, body = it.body, tone = if (it.error) Tone.RED else Tone.NEUTRAL) }
         // Without Restore, focus starts on the facts: never on Delete.
         Facts(state.facts, Modifier.lead(!state.canRestore).focusRing().focusable(), labelWidth = 112.dp)
+        DestructiveButton("Delete", on::startDelete, icon = Ic.delete, enabled = !state.writing)
     }
     if (state.askDelete) {
         ConfirmDialog(

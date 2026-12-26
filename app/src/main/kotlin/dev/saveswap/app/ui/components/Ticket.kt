@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -34,6 +37,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +45,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.saveswap.app.ui.Format
 import dev.saveswap.app.ui.theme.Palette
 import dev.saveswap.app.ui.theme.TicketType
 import dev.saveswap.app.ui.theme.focusRing
@@ -51,9 +56,9 @@ data class TicketField(val stamp: String, val main: String, val detail: String? 
 
 /**
  * The stub, which is the backup. [serial] and [date] are the backup's time ("21:14", "Dec 25, 2026"); both are
- * null on a preview, before the backup exists, and the stub prints a blank clock there. Keep [detail] to a short
- * phrase ("Eden · Tears of the Kingdom", "Kept in SaveSwap/Backups"): the stub is narrow, so long paths belong in a
- * notice or Facts.
+ * null on a preview, before the backup exists, and the stub prints a blank clock there. [detail] names the backup:
+ * on a ticket its folder, or once written its game key and zip, printed whole and as wide as its widest folder; a
+ * [Stub] on its own keeps it to two lines ("Eden · Tears of the Kingdom").
  */
 data class StubInfo(val detail: String, val serial: String? = null, val date: String? = null, val stamp: String = "BACKUP")
 
@@ -61,7 +66,6 @@ private val NotchRadius = 10.dp
 
 /** A serial not printed yet: a blank clock. */
 private const val BLANK_SERIAL = "--:--"
-private val StubWidth = 176.dp
 
 /** Details on stock: black ink, a little lighter (6.4:1 on marigold). */
 private val InkSoft = Palette.StockInk.copy(alpha = 0.78f)
@@ -70,13 +74,18 @@ private val InkSoft = Palette.StockInk.copy(alpha = 0.78f)
  * The Replace ticket, the app's signature: what goes in (FROM), where (TO), and the backup stub,
  * joined at a perforation. When [torn] turns true, because the write succeeded, the stub tears off: it slides
  * 16 dp and tilts 3° about its centre, which keeps it inside the screen margin (24 dp). The system's Remove
- * animations setting makes that a cut.
+ * animations setting makes that a cut. Nothing on the ticket is cut short: names and paths print whole, and a path
+ * breaks only after a "/". With [onStubClick], the stub is a button of its own that opens the backup.
  */
 @Composable
-fun Ticket(fields: List<TicketField>, stub: StubInfo, torn: Boolean, modifier: Modifier = Modifier) {
+fun Ticket(fields: List<TicketField>, stub: StubInfo, torn: Boolean, modifier: Modifier = Modifier, onStubClick: (() -> Unit)? = null) {
     val tear = updateTransition(torn, label = "tear")
     val gap by tear.animateDp({ tween(520, easing = EaseOutExpo) }, label = "gap") { if (it) 16.dp else 0.dp }
     val tilt by tear.animateFloat({ tween(520, easing = EaseOutExpo) }, label = "tilt") { if (it) 3f else 0f }
+    val opens = onStubClick?.let {
+        // The ring hugs the stub: torn, its corner sits about 4 dp from the screen's edge, which would cut a ring 2 dp out.
+        Modifier.focusRing(StubHalf, gap = 0.dp).clip(StubHalf).clickable(onClickLabel = "Open this backup", role = Role.Button, onClick = it)
+    } ?: Modifier
     Row(modifier.height(IntrinsicSize.Min).semantics(mergeDescendants = true) {}) {
         Column(
             Modifier
@@ -90,14 +99,18 @@ fun Ticket(fields: List<TicketField>, stub: StubInfo, torn: Boolean, modifier: M
         }
         Column(
             Modifier
-                .width(StubWidth)
+                // As wide as its widest line of folders, so no folder breaks.
+                .width(IntrinsicSize.Max)
+                .widthIn(min = 176.dp, max = 320.dp)
                 .fillMaxHeight()
                 .offset { IntOffset(gap.roundToPx(), 0) }
                 .graphicsLayer {
                     rotationZ = tilt
                     transformOrigin = TransformOrigin.Center
                 }
-                .background(Palette.Marigold, TicketHalf(notchStart = true, notchEnd = false))
+                // Inside the tilt, so the ring tilts with the stub.
+                .then(opens)
+                .background(Palette.Marigold, StubHalf)
                 .drawBehind { perforation(2.dp.toPx()) }
                 .padding(start = 20.dp, top = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -105,7 +118,7 @@ fun Ticket(fields: List<TicketField>, stub: StubInfo, torn: Boolean, modifier: M
             Text(stub.stamp, style = TicketType.stamp, color = Palette.StockInk)
             Text(stub.serial ?: BLANK_SERIAL, style = TicketType.serial, color = if (stub.serial == null) InkSoft else Palette.StockInk)
             if (stub.date != null) Text(stub.date, style = MaterialTheme.typography.bodySmall.tabular(), color = Palette.StockInk)
-            Text(stub.detail, style = MaterialTheme.typography.bodySmall, color = InkSoft, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Column { stubLines(stub.detail).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = InkSoft) } }
         }
     }
 }
@@ -115,13 +128,36 @@ private fun Field(field: TicketField) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(field.stamp, Modifier.width(44.dp).padding(top = 4.dp), style = TicketType.stamp, color = Palette.StockInk)
         Column(Modifier.weight(1f)) {
-            Text(field.main, style = MaterialTheme.typography.titleMedium, color = Palette.StockInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(field.main, style = MaterialTheme.typography.titleMedium, color = Palette.StockInk)
             if (field.detail != null) {
-                Text(field.detail, style = MaterialTheme.typography.bodySmall.tabular(), color = InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(Format.breakable(Format.displayPath(field.detail)), style = MaterialTheme.typography.bodySmall.tabular(), color = InkSoft)
             }
         }
     }
 }
+
+/**
+ * The stub's [detail] in lines that break only after a "/": its folders, packed into lines no longer than the longest
+ * one. The stub is as wide as its widest line, so no folder breaks; a folder too long for the stub's width keeps its
+ * head and tail around a "…", as [Format.displayPath] does for long ids.
+ */
+internal fun stubLines(detail: String): List<String> {
+    val folders = FOLDER.findAll(Format.displayPath(detail)).map { f -> f.value.split('\n').joinToString("\n", transform = ::shortPiece) }.toList()
+    val most = folders.maxOfOrNull { it.length } ?: 0
+    return folders.fold(mutableListOf()) { lines, folder ->
+        if (lines.isNotEmpty() && lines.last().length + folder.length <= most) lines[lines.lastIndex] += folder else lines += folder
+        lines
+    }
+}
+
+/** [piece] as it fits the stub (320 dp at its widest): whole, or its head and tail around a "…". */
+private fun shortPiece(piece: String): String =
+    if (piece.length <= LONGEST_PIECE) piece else piece.take(LONGEST_PIECE / 2 - 1) + "…" + piece.takeLast(LONGEST_PIECE / 2)
+
+private const val LONGEST_PIECE = 36
+
+/** A folder of a path with its "/", or the name it ends with. */
+private val FOLDER = Regex("[^/]*/|[^/]+")
 
 /** A backup stub on its own: the newest backup above the emulator list, or a backup in a list. */
 @Composable
@@ -164,6 +200,9 @@ private fun DrawScope.perforation(inset: Float) {
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.01f, 6.dp.toPx())),
     )
 }
+
+/** The stub's half, notched on the perforation side. */
+private val StubHalf: Shape = TicketHalf(notchStart = true, notchEnd = false)
 
 /**
  * Half of a ticket: 12 dp corners, except a quarter-circle notch at each corner on the perforation side, so two

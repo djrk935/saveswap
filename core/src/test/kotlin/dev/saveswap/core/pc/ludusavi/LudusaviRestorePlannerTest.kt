@@ -290,6 +290,15 @@ class LudusaviRestorePlannerTest {
     }
 
     @Test
+    fun theTargetNamesTheDataRootTheBottleIsIn() {
+        vfs.put("bk/Game/mapping.yaml", "---\nname: Old\ndrives:\n  drive-C: \"C:\"\n")
+        vfs.put("bk/Game/drive-C/ProgramData/Old/save.dat", "legacy")
+        val root = "/storage/emulated/0/Android/data/gamehub.lite"
+        assertEquals(root, LudusaviRestorePlanner.plan(game(), bottle, "gamehub.lite", noZip, { null }, root = root).writePlan.target.root)
+        assertEquals(null, plan(game()).writePlan.target.root)
+    }
+
+    @Test
     fun neverReadsABackupThroughASymlink() {
         val yaml = "name: Game\ndrives:\n  drive-C: \"C:\"\nbackups:\n  - name: \".\"\n    files:\n" + entry("C:/ProgramData/Game/s.sav", "save")
         vfs.put("elsewhere/drive/ProgramData/Game/s.sav", "save")

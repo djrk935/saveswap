@@ -40,6 +40,7 @@ import dev.saveswap.app.ui.components.SecondaryButton
 import dev.saveswap.app.ui.components.SourcePicker
 import dev.saveswap.app.ui.components.StockChip
 import dev.saveswap.app.ui.components.Tone
+import dev.saveswap.app.ui.components.WritingNotice
 import dev.saveswap.app.ui.components.rememberSourcePicker
 import dev.saveswap.app.ui.theme.FocusMemory
 import dev.saveswap.app.ui.theme.Palette
@@ -50,6 +51,7 @@ import dev.saveswap.core.pc.Bottle
 import dev.saveswap.core.pipeline.StagedSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -145,7 +147,7 @@ abstract class PickFlowModel(
             step = PickStep.Working("Reading what you picked…")
             val self = coroutineContext.job
             // Staging always finishes, so the copy is either kept for this flow or closed, never left in the cache.
-            val pick = withContext(NonCancellable) { stage().also { if (self.isActive) staged = it else it.close() } }
+            val pick = withContext(NonCancellable) { stage().also { if (self.isActive) staged = it else closeLater(listOf(it)) } }
             ensureActive()
             onStaged(pick)
         }
@@ -166,7 +168,7 @@ abstract class PickFlowModel(
             } catch (e: Exception) {
                 // A newer job owns the screen once this one is cancelled.
                 ensureActive()
-                closeInner()
+                closeLater(takeInner())
                 val refused = PickStep.Refused(failTitle, Format.problem(e))
                 if (onFail != null) onFail(refused) else refuse(refused.title, refused.body)
             }
@@ -212,12 +214,27 @@ abstract class PickFlowModel(
 
     private fun takeInner(): List<StagedSource> = synchronized(inner) { inner.toList().also { inner.clear() } }
 
-    private fun closeInner() = takeInner().forEach(Closeable::close)
+    /**
+     * Deletes [copies] on IO, in the app's scope so it outlives this screen: a pick holds up to 50,000 files, too many
+     * to delete on the main thread. Each copy is closed once, here.
+     */
+    private fun closeLater(copies: List<Closeable>) {
+        if (copies.isEmpty()) return
+        app.scope.launch(Dispatchers.IO) {
+            for (copy in copies) {
+                try {
+                    copy.close()
+                } catch (e: Exception) {
+                    // left for the cache cleanup at the next start
+                }
+            }
+        }
+    }
 
     private fun release() {
-        closeInner()
-        staged?.close()
+        val all = takeInner() + listOfNotNull(staged)
         staged = null
+        closeLater(all)
     }
 
     override fun onResume() {
@@ -228,7 +245,8 @@ abstract class PickFlowModel(
         super.onPop()
         synchronized(inner) { gone = true }
         release()
-        (pending as? WriteJob.Write)?.staged?.close()
+        // A ticket that never opened still owns its copy; nothing else will close it.
+        closeLater(listOfNotNull((pending as? WriteJob.Write)?.staged))
         pending = null
     }
 
@@ -240,7 +258,7 @@ abstract class PickFlowModel(
             block = engine.writeBlock(opened)
             openPending()
         }
-        PickScreen(step, block, intro, hints, picker, list, focus, ::choose)
+        PickScreen(step, block, intro, hints, picker, list, focus, ::choose, writing = engine.busy)
     }
 }
 
@@ -249,7 +267,8 @@ private const val PICK_FOLDER = "pick-folder"
 
 /**
  * A pick flow's body: what to pick, the two pickers (first focus), where the flow stands, the rows to choose from,
- * and where the save is on the PC. [block] turns the pickers off and says why.
+ * and where the save is on the PC. [block] turns the pickers off and says why; so does [writing], while another
+ * change is written.
  */
 @Composable
 fun PickScreen(
@@ -261,15 +280,19 @@ fun PickScreen(
     list: LazyListState,
     focus: FocusMemory,
     onChoose: (String) -> Unit,
+    writing: Boolean = false,
 ) {
+    val canPick = block == null && !writing
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(RowGap)) {
         // Focusable so the D-pad can scroll back up to it; it leads while the pickers are off.
         if (block != null) item("block") { ReadOnlyNotice(block, Modifier.initialFocus().focusRing().focusable()) }
+        if (writing) item("writing") { WritingNotice(if (block == null) Modifier.initialFocus() else Modifier) }
         item("intro") { Text(intro, style = MaterialTheme.typography.bodyLarge, color = Palette.Ink) }
-        item("pick") {
+        // A new item once the change is written, so the pickers take the D-pad back from the notice.
+        item(if (writing) "pick-waiting" else "pick") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PrimaryButton("Pick a file or zip", picker::pickFile, Modifier.focusSlot(focus, PICK_FILE, first = true), icon = Ic.file, enabled = block == null)
-                SecondaryButton("Pick a folder", picker::pickFolder, Modifier.focusSlot(focus, PICK_FOLDER, first = false), icon = Ic.folder, enabled = block == null)
+                PrimaryButton("Pick a file or zip", picker::pickFile, Modifier.focusSlot(focus, PICK_FILE, first = true), icon = Ic.file, enabled = canPick)
+                SecondaryButton("Pick a folder", picker::pickFolder, Modifier.focusSlot(focus, PICK_FOLDER, first = false), icon = Ic.folder, enabled = canPick)
             }
         }
         when (step) {

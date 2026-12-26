@@ -84,6 +84,7 @@ class LudusaviRestoreModel(
                     opened.emu.key,
                     openZip = ::openZip,
                     steamEmuFolderFor = { appId -> scan?.saves?.firstOrNull { it.appId == appId }?.folder },
+                    root = opened.rootOf(bottle.vfs)?.id,
                 )
             }
             val mapping = checkNotNull(game.mapping)

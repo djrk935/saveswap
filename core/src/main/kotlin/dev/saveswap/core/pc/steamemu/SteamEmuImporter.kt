@@ -4,6 +4,7 @@ import dev.saveswap.core.convert.BackupScope
 import dev.saveswap.core.convert.Content
 import dev.saveswap.core.convert.ConvertException
 import dev.saveswap.core.convert.FileWrite
+import dev.saveswap.core.convert.Plans
 import dev.saveswap.core.convert.Source
 import dev.saveswap.core.convert.Target
 import dev.saveswap.core.convert.WritePlan
@@ -106,7 +107,8 @@ class SteamEmuImporter(roots: List<String>) {
      * outside drive_c or not named by an app ID (each `<appid>` folder is one unit, design §5.6, so a root or a
      * profile folder is never replaced whole), a target whose existence doesn't match [targetExists], and the unit
      * itself picked as the source. Warns and asks for a second confirm when the source's app ID differs from the
-     * target folder's name.
+     * target folder's name. [root] is the [Target.root] of the data root the bottle is in. A replace records the unit's
+     * entries ([WritePlan.unitEntries]) so the write refuses if the save changed after this preview.
      */
     fun plan(
         source: Source,
@@ -115,6 +117,7 @@ class SteamEmuImporter(roots: List<String>) {
         targetFolder: RelPath,
         targetExists: Boolean,
         emulatorId: String,
+        root: String? = null,
     ): WritePlan {
         if (!targetFolder.isInside(bottle.driveC) || targetFolder == bottle.driveC) {
             throw ConvertException("$targetFolder is not a folder inside this bottle's drive_c.")
@@ -150,6 +153,7 @@ class SteamEmuImporter(roots: List<String>) {
 
         val vfs = bottle.vfs
         val deletes = mutableListOf<RelPath>()
+        var unitEntries: Set<String>? = null
         val rootMissing = refuseOnError("Can't use $targetFolder") {
             val existing = vfs.stat(targetFolder)
             when {
@@ -158,6 +162,7 @@ class SteamEmuImporter(roots: List<String>) {
                 !targetExists && existing != null -> throw ConvertException("$targetFolder already exists. Replace it instead.")
             }
             if (targetExists) {
+                unitEntries = Plans.unitEntries(vfs, targetFolder)
                 val sourceFiles = files.map { it.path.relativeTo(info.folder) }.toSet()
                 val cleared = mutableListOf<RelPath>()
                 for (e in vfs.walk(targetFolder)) {
@@ -190,10 +195,12 @@ class SteamEmuImporter(roots: List<String>) {
             exists = targetExists,
             gameKey = targetFolder.name,
             backupScope = BackupScope.WHOLE_UNIT,
+            root = root,
         )
         val mkdirs = listOf(targetFolder) + dirs.map { targetFolder.resolve(it.relativeTo(info.folder)) }
         val writes = files.map { FileWrite(targetFolder.resolve(it.path.relativeTo(info.folder)), Content.FromSource(source.vfs, it.path)) }
-        return WritePlan(target, deletes, mkdirs, writes, warnings, needsSecondConfirm = otherGame).also { it.validate() }
+        return WritePlan(target, deletes, mkdirs, writes, warnings, needsSecondConfirm = otherGame, unitEntries = unitEntries)
+            .also { it.validate() }
     }
 
     /** Caps on a picked source (safety rule 5). */

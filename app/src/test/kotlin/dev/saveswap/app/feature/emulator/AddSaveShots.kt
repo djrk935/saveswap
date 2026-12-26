@@ -1,8 +1,12 @@
 package dev.saveswap.app.feature.emulator
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -17,7 +21,7 @@ import dev.saveswap.core.locate.AddTargets
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** Add a save at both Thor sizes: the kind and the pick, a pick with its fields, a missing key, a refusal, blocked, none. */
+/** Add a save at both Thor sizes: the kind and the pick, a pick with its fields, a missing key, a refusal, blocked, waiting, none. */
 class AddSaveShots : ShotTest() {
     @Test
     fun start() = shoot("addsave-start") { Add("Dolphin", dolphin) }
@@ -79,6 +83,25 @@ class AddSaveShots : ShotTest() {
 
     @Test
     fun empty() = shoot("addsave-empty") { Add("Kenji-NX", AddSaveUi(emptyList(), 0, null, null, null, null, emptyList(), null, empty = true)) }
+
+    /** While another change is written the pickers wait, and the D-pad moves from them to the notice and back. */
+    @Test
+    fun writing() {
+        var writing by mutableStateOf(false)
+        shoot("addsave-writing", keyboard = true, act = {
+            val pick = compose.onNodeWithText("Pick a file or zip")
+            pick.assertIsFocused()
+            writing = true
+            compose.waitForIdle()
+            pick.assertIsNotEnabled()
+            compose.onNodeWithText("Pick a folder").assertIsNotEnabled()
+            compose.onNode(isFocused(), useUnmergedTree = true).assert(hasAnyDescendant(hasText("Another change is still being written")))
+            writing = false
+            compose.waitForIdle()
+            pick.assertIsFocused()
+            writing = true
+        }) { Add("Dolphin", dolphin.copy(writing = writing)) }
+    }
 }
 
 private val catalog = Catalog.bundled()

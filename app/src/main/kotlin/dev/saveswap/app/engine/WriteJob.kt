@@ -20,7 +20,7 @@ sealed interface WriteJob {
     /** Where it goes, in names: "Eden › Player › The Legend of Zelda: TotK". */
     val toLabel: String
 
-    /** Where it goes, in ids: the key and the unit's path. */
+    /** Where it goes, in ids: the key and the unit's path (a Restore's or Undo's: and the root's, see [Opened.detailIn]). */
     val toDetail: String
 
     /** Where the backup of the current state goes: "SaveSwap/Backups/eden/0100F2C0115B6000-1a2b3c4d". */
@@ -58,13 +58,14 @@ sealed interface WriteJob {
         override val action: String get() = "Undo"
     }
 
-    /** Puts [backup] back through [vfs], the emulator's data root it was taken from. */
+    /** Puts [backup] back through [vfs], the emulator's data root it was taken from, whose [DataRootView.id] is [root]. */
     class Restore(
         override val opened: Opened,
         override val toLabel: String,
         override val toDetail: String,
         override val backupFolder: String,
         val vfs: Vfs,
+        val root: String,
         val backup: BackupInfo,
     ) : WriteJob {
         override val action: String get() = "Restore"

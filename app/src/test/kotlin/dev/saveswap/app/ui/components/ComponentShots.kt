@@ -136,7 +136,7 @@ private fun TicketGallery(torn: Boolean) {
             )
             Notice("Eden is closed", body = "Shizuku checked: Eden isn't running.", tone = Tone.GREEN)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PrimaryButton("Replace", {}, icon = Ic.restore)
+                PrimaryButton("Replace", {}, icon = Ic.file)
                 QuietButton("Cancel", {})
             }
         }

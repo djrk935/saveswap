@@ -86,12 +86,32 @@ class PcLogicTest {
     }
 
     @Test
-    fun labelsABottleByGameThenNicknameThenItsOwnName() {
-        assertEquals("Elden Ring", bottleLabel("Elden Ring", "My bottle", "3939"))
-        assertEquals("My bottle", bottleLabel(null, "My bottle", "3939"))
-        assertEquals("3939", bottleLabel(" ", "", "3939"))
+    fun labelsABottleByNicknameThenGameThenItsOwnName() {
+        val scan = SteamEmuScan(emptyList(), listOf(SteamEmuGame("1245620", RelPath.of("c/Games/ER"), "Elden Ring")), emptySet(), emptyList())
+        assertEquals("My bottle", bottleLabel(gameHub, scan, "My bottle", "3939"))
+        assertEquals("Elden Ring", bottleLabel(gameHub, scan, " ", "3939"))
+        assertEquals("3939", bottleLabel(gameHub, scan.copy(games = listOf(SteamEmuGame("1", RelPath.of("c/x"), " "))), "", "3939"))
+        assertEquals("3939", bottleLabel(gameHub, null, null, "3939"))
+        assertNull(containerGames(gameHub, scan))
         val bottle = Bottle(LocalVfs(tmp.root), RelPath.of("files/usr/home/virtual_containers/3939/drive_c"), "3939")
         assertEquals("gamehub-lite@gamehub.lite/bottle/files/usr/home/virtual_containers/3939/drive_c", bottleNicknameKey("gamehub-lite@gamehub.lite", bottle))
+    }
+
+    @Test
+    fun labelsAContainerByItsNameAndListsItsGames() {
+        val games = listOf(
+            SteamEmuGame("1245620", RelPath.of("c/Games/ER"), "ELDEN RING"),
+            SteamEmuGame("335300", RelPath.of("c/Games/DS2"), "DARK SOULS II"),
+            SteamEmuGame("335300", RelPath.of("c/Games/DS2 copy"), "DARK SOULS II"),
+        )
+        val saves = listOf(save("1245620", "c/users/Public/Documents/Steam/CODEX/1245620", "users/Public/Documents/Steam/CODEX"))
+        val scan = SteamEmuScan(saves, games, emptySet(), emptyList())
+        // A Winlator container holds several games: the first game found would mislabel it.
+        assertEquals("Main", bottleLabel(winlator, scan, null, "Main"))
+        assertEquals("My games", bottleLabel(winlator, scan, "My games", "Main"))
+        assertEquals("DARK SOULS II, ELDEN RING", containerGames(winlator, scan))
+        assertNull(containerGames(winlator, scan.copy(games = emptyList())))
+        assertNull(containerGames(winlator, null))
     }
 
     @Test

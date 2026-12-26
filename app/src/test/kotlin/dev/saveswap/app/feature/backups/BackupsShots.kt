@@ -2,20 +2,37 @@ package dev.saveswap.app.feature.backups
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
 import dev.saveswap.app.ShotTest
 import dev.saveswap.app.THOR_LARGE
 import dev.saveswap.app.nav.Section
 import dev.saveswap.app.ui.components.ShellFrame
 import dev.saveswap.app.ui.theme.FocusMemory
+import dev.saveswap.app.ui.theme.SaveSwapTheme
 import dev.saveswap.core.convert.BackupScope
 import dev.saveswap.core.model.UnitKind
 import dev.saveswap.core.pipeline.BackupInfo
 import dev.saveswap.core.pipeline.BackupManifest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.io.File
@@ -42,6 +59,18 @@ class BackupsShots : ShotTest() {
         compose.onNode(hasText(ZELDA) and hasClickAction()).requestFocus()
         compose.onNode(hasText(ZELDA) and hasClickAction()).assertIsFocused()
     }) { List(listed) }
+
+    /** A long game title takes a second line instead of being cut. */
+    @Test
+    fun listTitleTakesTwoLines() {
+        compose.setContent { SaveSwapTheme { List(listed) } }
+        val layouts = mutableListOf<TextLayoutResult>()
+        val title = compose.onNodeWithText(ZELDA, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue(title.action?.invoke(layouts) == true)
+        val layout = layouts.single()
+        assertEquals(2, layout.lineCount)
+        assertFalse(layout.isLineEllipsized(1))
+    }
 
     @Test
     fun loading() = shoot("backups-loading") { List(BackupsUi()) }
@@ -74,9 +103,58 @@ class BackupsShots : ShotTest() {
         compose.onNode(hasText("Restore") and hasClickAction()).assertIsFocused()
     }) { Detail(zelda, backupUi(zelda, BEFORE, installed = true, installedKeys = listOf(EDEN))) }
 
+    /** A long Switch path in the facts breaks only after a "/", never inside a folder. */
+    @Test
+    fun detailSwitchPath() = shoot("backup-detail-switch-path", act = {
+        val paths = compose.onAllNodes(
+            hasText("/", substring = true) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        var wrapped = 0
+        paths.forEach { node ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
+            val layout = layouts.single()
+            val text = layout.layoutInput.text.text
+            if (layout.lineCount > 1) wrapped++
+            for (line in 0 until layout.lineCount - 1) assertTrue("$text breaks inside a folder", text[layout.getLineEnd(line) - 1] in "/\u200B ")
+        }
+        assertTrue(wrapped > 0)
+    }) { Detail(zelda, backupUi(zelda, BEFORE, installed = true, installedKeys = listOf(EDEN))) }
+
+    /** While another change is written Restore and Delete wait, and the D-pad moves from Restore to the facts and back. */
+    @Test
+    fun detailWhileWriting() {
+        var writing by mutableStateOf(false)
+        shoot("backup-detail-writing", keyboard = true, act = {
+            val restore = compose.onNode(hasText("Restore") and hasClickAction())
+            restore.assertIsFocused()
+            writing = true
+            compose.waitForIdle()
+            restore.assertIsNotEnabled()
+            compose.onNode(hasText("Delete") and hasClickAction()).assertIsNotEnabled()
+            compose.onNode(isFocused()).assert(hasAnyDescendant(hasText("Taken before")))
+            writing = false
+            compose.waitForIdle()
+            restore.assertIsFocused()
+            writing = true
+        }) { Detail(zelda, backupUi(zelda, BEFORE, installed = true, installedKeys = listOf(EDEN), writing = writing)) }
+    }
+
     /** Eden's other build is installed, not the one the backup came from. */
     @Test
     fun uninstalled() = shoot("backup-detail-uninstalled") {
+        Detail(zelda, backupUi(zelda, BEFORE, installed = false, installedKeys = listOf("eden@dev.eden.eden_emulator.nightly")))
+    }
+
+    /** Delete comes after the facts, and focus never starts on it: without Restore, it starts on the facts. */
+    @Test
+    fun uninstalledFocus() = shoot("backup-detail-uninstalled-focus", keyboard = true, act = {
+        val delete = compose.onNode(hasText("Delete") and hasClickAction())
+        delete.assertIsNotFocused()
+        compose.onNode(isFocused()).assert(hasAnyDescendant(hasText("Taken before")))
+        assertTrue(delete.getUnclippedBoundsInRoot().top >= compose.onNodeWithText("Taken before").getUnclippedBoundsInRoot().bottom)
+    }) {
         Detail(zelda, backupUi(zelda, BEFORE, installed = false, installedKeys = listOf("eden@dev.eden.eden_emulator.nightly")))
     }
 

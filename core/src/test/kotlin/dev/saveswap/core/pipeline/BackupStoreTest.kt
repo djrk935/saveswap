@@ -203,6 +203,30 @@ class BackupStoreTest {
     }
 
     @Test
+    fun unitIdIsUnchangedWithoutARootAndDiffersPerRoot() {
+        val unit = p("user/save/0000000000000000/P/0100F2C0115B6000")
+        val key = "0100F2C0115B6000"
+        // Backups made before roots were recorded sit under this name: no root must keep it exactly.
+        assertEquals("$key-7a8706a4", BackupStore.unitId(unit, key))
+        assertEquals("$key-7a8706a4", BackupStore.unitId(unit, key, null))
+        // With a root, the hash covers "<root>\n<unit path>".
+        val sd = BackupStore.unitId(unit, key, "/storage/ABCD-1234")
+        assertEquals("$key-a34def64", sd)
+        assertNotEquals(sd, BackupStore.unitId(unit, key, "/storage/emulated/0"))
+
+        // A backup records its target's root and goes to that root's own folder.
+        file("$unit/s.bin", byteArrayOf(1))
+        val onSd = Target(vfs, "eden", UnitKind.FOLDER, unit, true, key, root = "/storage/ABCD-1234")
+        val backup = store.backUp(onSd, overwrite(unit.child("s.bin")), null)
+        assertEquals("Backups/eden/$sd", store.backupFolder(onSd))
+        assertEquals("Backups/eden/$sd/2026-12-25_21-14-03.zip", backup.path)
+        assertEquals("/storage/ABCD-1234", BackupStore.readManifest(backup.file).root)
+        val rootless = store.backUp(Target(vfs, "eden", UnitKind.FOLDER, unit, true, key), overwrite(unit.child("s.bin")), null)
+        assertNull(BackupStore.readManifest(rootless.file).root)
+        assertEquals("Backups/eden/$key-7a8706a4/2026-12-25_21-14-03.zip", rootless.path)
+    }
+
+    @Test
     fun aFailedBackupLeavesNoPartialZip() {
         file("u/a.bin", ByteArray(100_000) { it.toByte() })
         file("u/b.bin", ByteArray(10))

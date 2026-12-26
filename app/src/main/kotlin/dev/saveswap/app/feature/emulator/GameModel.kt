@@ -46,6 +46,7 @@ import dev.saveswap.app.ui.components.ScreenColumn
 import dev.saveswap.app.ui.components.SecondaryButton
 import dev.saveswap.app.ui.components.TextDialog
 import dev.saveswap.app.ui.components.Tone
+import dev.saveswap.app.ui.components.WritingNotice
 import dev.saveswap.app.ui.components.rememberSourcePicker
 import dev.saveswap.app.ui.theme.Corner
 import dev.saveswap.app.ui.theme.Palette
@@ -86,7 +87,7 @@ class GameModel(app: AppContext, val opened: Opened, val root: DataRootView, val
     override val subtitle: String get() = if (title == unit.key) opened.name else unit.key
 
     internal val ui: GameUi
-        get() = GameUi(gameFacts(root.label, current), block, exportBlock, undo, exporting, choosing, busy, refusal, hints)
+        get() = GameUi(gameFacts(root.label, current), block, exportBlock, undo, exporting, choosing, busy, refusal, hints, engine.busy)
 
     @Composable
     override fun Content() {
@@ -135,6 +136,9 @@ class GameModel(app: AppContext, val opened: Opened, val root: DataRootView, val
     override fun onResume() = refresh(relist = true)
 
     private fun refresh(relist: Boolean) {
+        // Until it is read again, Undo would offer a backup a change since may have replaced.
+        undo = UndoState.LOADING
+        candidate = null
         block = engine.block(opened)
         exportBlock = engine.exportBlock()
         // The pick buttons stand in for Replace, so they go when writes do.
@@ -244,7 +248,7 @@ class GameModel(app: AppContext, val opened: Opened, val root: DataRootView, val
         val backup = candidate ?: return
         val target = engine.target(opened, root, current)
         val to = toLabel(opened.name, profileOf(root.eden?.profiles, current.path)?.name, title)
-        nav.push(ApplyModel(app, WriteJob.Undo(opened, to, toDetail(target), engine.backupFolder(target), target, backup)))
+        nav.push(ApplyModel(app, WriteJob.Undo(opened, to, opened.detailIn(root, toDetail(target)), engine.backupFolder(target), target, backup)))
     }
 
     private fun rename(name: String) {
@@ -268,6 +272,8 @@ internal data class GameUi(
     val busy: String?,
     val refusal: Refusal?,
     val hints: List<HintUi>,
+    /** Another change is being written: Replace, Undo and Export wait for it (one at a time). */
+    val writing: Boolean = false,
 )
 
 /** One "On your PC" card: the PC emulator and where its save for this system is. */
@@ -316,27 +322,37 @@ internal fun GameScreen(
     ScreenColumn {
         ui.block?.let { BlockNotice(it, emulator, onTurnOn, modifier = if (it.access && !refused) Modifier.initialFocus() else Modifier) }
         ui.refusal?.let { Notice(it.title, Modifier.initialFocus().focusRing().focusable(), body = it.reason, tone = Tone.RED) }
+        // While another change is written, this holds the D-pad; the action that led before takes it back after.
+        if (ui.writing) WritingNotice(Modifier.initialFocusIf(!refused && ui.block?.access != true))
         GroupHeading("On this Thor")
         Facts(ui.facts, labelWidth = FactLabels)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (ui.choosing) {
+            if (ui.choosing && !ui.writing) {
                 PickButtons(onPickFile, onPickFolder, enabled = true, modifier = Modifier.initialFocus())
                 QuietButton("Cancel", onCancel)
             } else {
                 val writable = ui.block == null
-                PrimaryButton("Replace with newer save…", onReplace, if (writable && !refused) Modifier.initialFocus() else Modifier, icon = Ic.file, enabled = writable)
+                val leads = !refused && !ui.writing
+                PrimaryButton(
+                    "Replace with newer save…",
+                    onReplace,
+                    if (writable && leads) Modifier.initialFocus() else Modifier,
+                    icon = Ic.file,
+                    enabled = writable && !ui.writing,
+                )
                 SecondaryButton(
                     if (ui.exporting) "Exporting…" else "Export",
                     onExport,
-                    if (ui.block?.access == false && !refused) Modifier.initialFocus() else Modifier,
+                    if (ui.block?.access == false && leads) Modifier.initialFocus() else Modifier,
                     icon = Ic.export,
-                    enabled = ui.exportBlock == null && !ui.exporting,
+                    enabled = ui.exportBlock == null && !ui.exporting && !ui.writing,
                 )
                 SecondaryButton(
                     if (writable && ui.undo == UndoState.NONE) "No backup of this save yet" else "Undo last replace",
                     onUndo,
                     icon = Ic.undo,
-                    enabled = writable && ui.undo == UndoState.READY,
+                    // On while it is re-read (LOADING), so a focused Undo keeps the D-pad; undoLast waits for the candidate.
+                    enabled = writable && !ui.writing && ui.undo != UndoState.NONE,
                 )
             }
         }

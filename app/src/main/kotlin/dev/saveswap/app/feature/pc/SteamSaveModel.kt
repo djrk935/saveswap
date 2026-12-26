@@ -28,6 +28,7 @@ import dev.saveswap.app.ui.components.SecondaryButton
 import dev.saveswap.app.ui.components.Stub
 import dev.saveswap.app.ui.components.StubInfo
 import dev.saveswap.app.ui.components.Tone
+import dev.saveswap.app.ui.components.WritingNotice
 import dev.saveswap.app.ui.theme.focusRing
 import dev.saveswap.app.ui.theme.initialFocus
 import dev.saveswap.core.convert.Target
@@ -45,7 +46,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * The save screen's state. [block] and [exportBlock] say why writes or exports are off; [gone] when the folder
- * vanished; [undo] is the backup Undo would put back, or null when there is none.
+ * vanished; [undo] is the backup Undo would put back, or null when there is none; [writing] while another change is
+ * written, which Replace, Undo and Export wait for.
  */
 data class SaveUi(
     val facts: List<Pair<String, String>>,
@@ -54,6 +56,7 @@ data class SaveUi(
     val gone: Boolean,
     val exporting: Boolean,
     val undo: StubInfo?,
+    val writing: Boolean = false,
 )
 
 /**
@@ -73,7 +76,9 @@ class SteamSaveModel(
     override val title: String get() = name
     override val subtitle: String get() = "${opened.name} › $bottleLabel"
 
-    private val target = Target(bottle.vfs, opened.emu.key, UnitKind.FOLDER, save.folder, exists = true, gameKey = save.appId)
+    /** The data root the bottle is in, whose id keys this save's backups. */
+    private val root = opened.rootOf(bottle.vfs)
+    private val target = Target(bottle.vfs, opened.emu.key, UnitKind.FOLDER, save.folder, exists = true, gameKey = save.appId, root = root?.id)
     private val folder = inDriveC(save.folder, bottle.driveC)
 
     var ui: SaveUi by mutableStateOf(
@@ -103,6 +108,9 @@ class SteamSaveModel(
 
     /** Reads the folder and the backup Undo would use; on first show and after a screen opened from here. */
     private fun refresh() {
+        // Until it is read again, Undo would offer a backup a change since may have replaced: undo() waits for it. The
+        // stub stays meanwhile, so a focused Undo isn't switched off under the D-pad.
+        backup = null
         ui = ui.copy(block = engine.writeBlock(opened), exportBlock = engine.exportBlock())
         job?.cancel()
         job = scope.launch {
@@ -131,7 +139,7 @@ class SteamSaveModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ui = ui.copy(facts = facts("Couldn't read it: ${Format.problem(e)}"))
+                ui = ui.copy(facts = facts("Couldn't read it: ${Format.problem(e)}"), undo = null)
             }
         }
     }
@@ -177,7 +185,7 @@ class SteamSaveModel(
                 WriteJob.Undo(
                     opened = opened,
                     toLabel = "${opened.name} › $bottleLabel › $name",
-                    toDetail = "${save.appId} · ${save.folder.value}",
+                    toDetail = opened.detailIn(root, "${save.appId} · ${save.folder.value}"),
                     backupFolder = engine.backupFolder(target),
                     target = target,
                     backup = last,
@@ -193,17 +201,17 @@ class SteamSaveModel(
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { shown() }
-        SteamSaveScreen(ui, onReplace = ::replace, onExport = ::export, onUndo = ::undo)
+        SteamSaveScreen(ui.copy(writing = engine.busy), onReplace = ::replace, onExport = ::export, onUndo = ::undo)
     }
 }
 
 /** A Steam-emulator save: Replace leads on the D-pad; the facts and the backup Undo would use follow. */
 @Composable
 fun SteamSaveScreen(ui: SaveUi, onReplace: () -> Unit, onExport: () -> Unit, onUndo: () -> Unit) {
-    val canReplace = ui.block == null && !ui.gone
+    val canReplace = ui.block == null && !ui.gone && !ui.writing
     // Export stays on while it runs (the model ignores a second press), so the D-pad keeps its place on it.
-    val canExport = ui.exportBlock == null && !ui.gone
-    val canUndo = ui.block == null && ui.undo != null
+    val canExport = ui.exportBlock == null && !ui.gone && !ui.writing
+    val canUndo = ui.block == null && ui.undo != null && !ui.writing
     // The D-pad starts on the first action that is on: Undo alone when the folder is gone.
     val lead = when {
         canReplace -> 0
@@ -223,6 +231,7 @@ fun SteamSaveScreen(ui: SaveUi, onReplace: () -> Unit, onExport: () -> Unit, onU
                 tone = Tone.RED,
             )
         }
+        if (ui.writing) WritingNotice(if (ui.block == null && !ui.gone) idle else Modifier)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PrimaryButton(
                 "Replace with a newer save…",

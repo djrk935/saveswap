@@ -1,9 +1,12 @@
 package dev.saveswap.app.feature.apply
 
+import dev.saveswap.app.ui.Format
+import dev.saveswap.app.ui.Ic
 import dev.saveswap.app.ui.components.StubInfo
 import dev.saveswap.app.ui.components.TicketField
 import dev.saveswap.core.pipeline.Outcome
 import dev.saveswap.core.pipeline.PipelineResult
+import dev.saveswap.core.pipeline.RunStage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +47,24 @@ class ApplyTextTest {
         assertFalse(ui(ClosedState.CLOSED, phase = ApplyPhase.RESULT).canAct)
     }
 
+    /** One change at a time: while another screen's is written, this ticket waits. */
+    @Test
+    fun waitsWhileAnotherChangeIsWritten() {
+        assertFalse(ui(ClosedState.CLOSED).copy(busy = true).canAct)
+        assertFalse(ui(ClosedState.ASK, confirmed = true).copy(busy = true).canAct)
+        // The line saying so leads in place of the action it holds back; any other step still leads.
+        assertEquals(ApplyLead.WAIT, waitingLead(ApplyLead.ACTION, busy = true))
+        assertEquals(ApplyLead.CONFIRM, waitingLead(ApplyLead.CONFIRM, busy = true))
+        assertEquals(ApplyLead.ACTION, waitingLead(ApplyLead.ACTION, busy = false))
+    }
+
+    @Test
+    fun theBusyButtonSaysTheStep() {
+        assertEquals("Replace", stageLabel("Replace", null))
+        assertEquals("Backing up…", stageLabel("Replace", RunStage.BACKING_UP))
+        assertEquals("Writing…", stageLabel("Replace", RunStage.WRITING))
+    }
+
     @Test
     fun focusStartsOnTheStepThatClearsTheWay() {
         assertEquals(ApplyLead.SETTINGS, leadFor(blocked = true, ClosedState.RUNNING, confirmed = false))
@@ -59,8 +80,34 @@ class ApplyTextTest {
         assertEquals(TicketField("FROM", "Backup from Dec 25, 2026, 21:14", "2026-12-25_21-14-03.zip"), backupField(backup))
         assertEquals(TicketField("FROM", "copied.zip"), backupField(File("copied.zip")))
         assertEquals(StubInfo(folder), stubFor(folder, null))
-        assertEquals(StubInfo(folder, "21:14", "Dec 25, 2026"), stubFor(folder, backup))
-        assertEquals(StubInfo(folder, "21:14", "Dec 25, 2026"), stubFor(folder, File("2026-12-25_21-14-03-2.zip")))
+        // Once taken, the stub names what finds the backup on disk: the folder's game key and the zip, never cut.
+        assertEquals(StubInfo("0100F2C0115B6000\n2026-12-25_21-14-03.zip", "21:14", "Dec 25, 2026"), stubFor(folder, backup))
+        assertEquals(StubInfo("0100F2C0115B6000\n2026-12-25_21-14-03-2.zip", "21:14", "Dec 25, 2026"), stubFor(folder, File("2026-12-25_21-14-03-2.zip")))
+        assertEquals("Dark-Souls_II\n2026-12-25_21-14-03.zip", stubFor("SaveSwap/Backups/pc/Dark-Souls_II-0c1d2e3f", backup).detail)
+    }
+
+    @Test
+    fun ticketPathsShortenIdsButKeepTheirEnd() {
+        assertEquals(
+            "0100F2C0115B6000 · nand/user/save/0000000000000000/7B1A…E8F9/0100F2C0115B6000",
+            Format.displayPath("0100F2C0115B6000 · nand/user/save/0000000000000000/7B1A2C3D4E5F60718293A4B5C6D7E8F9/0100F2C0115B6000"),
+        )
+        assertEquals(
+            "sdmc/Nintendo 3DS/0a1b…e8f9/1122…eeff/title/00040000/00055d00/data/00000001",
+            Format.displayPath("sdmc/Nintendo 3DS/0a1b2c3d4e5f60718293a4b5c6d7e8f9/11223344556677889900aabbccddeeff/title/00040000/00055d00/data/00000001"),
+        )
+        // Only a whole 32-digit folder is shortened: not a longer one, not ids inside a name.
+        val other = "SaveSwap/Backups/eden_dev.eden.eden_emulator/0100F2C0115B6000-1a2b3c4d/7B1A2C3D4E5F60718293A4B5C6D7E8F90"
+        assertEquals(other, Format.displayPath(other))
+        assertEquals("x7B1A2C3D4E5F60718293A4B5C6D7E8F9", Format.displayPath("x7B1A2C3D4E5F60718293A4B5C6D7E8F9"))
+    }
+
+    @Test
+    fun actionIconFollowsTheJob() {
+        assertEquals(Ic.file, actionIcon(JobKind.REPLACE))
+        assertEquals(Ic.file, actionIcon(JobKind.ADD))
+        assertEquals(Ic.undo, actionIcon(JobKind.UNDO))
+        assertEquals(Ic.restore, actionIcon(JobKind.RESTORE))
     }
 
     @Test
@@ -118,10 +165,13 @@ class ApplyTextTest {
         assertEquals("Nothing was changed", kept.title)
         assertEquals("The disk is full. The save is untouched.", kept.body)
         assertTrue(kept.canRetry)
+        // The stub names the backup; the words stay short enough for the actions beside them.
+        val keptWithBackup = result(Outcome.NOT_CHANGED, r = PipelineResult(Outcome.NOT_CHANGED, backup = backup, failure = "The disk is full"))
+        assertEquals("The disk is full. The save is untouched.", keptWithBackup.body)
 
         val back = result(Outcome.RESTORED, r = PipelineResult(Outcome.RESTORED, backup = backup, failure = "A file didn't match"))
         assertEquals("Replace failed; the save is as it was", back.title)
-        assertTrue(back.body.endsWith("The backup stays in $folder/2026-12-25_21-14-03.zip."))
+        assertEquals("A file didn't match. SaveSwap put the save back from its backup and checked it.", back.body)
         assertTrue(back.canRetry)
         assertFalse(back.openBackups)
 

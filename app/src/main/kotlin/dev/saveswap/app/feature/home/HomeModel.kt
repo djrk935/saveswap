@@ -18,6 +18,11 @@ import dev.saveswap.app.access.Routes
 import dev.saveswap.app.access.ShizukuAccess
 import dev.saveswap.app.access.Status
 import dev.saveswap.app.data.InstalledEmulator
+import dev.saveswap.app.feature.apply.ApplyNotice
+import dev.saveswap.app.feature.apply.jobKind
+import dev.saveswap.app.feature.apply.resultFor
+import dev.saveswap.app.feature.apply.summary
+import dev.saveswap.app.feature.backups.openBackup
 import dev.saveswap.app.feature.emulator.EmulatorModel
 import dev.saveswap.app.feature.pc.PcAppModel
 import dev.saveswap.app.nav.AppContext
@@ -28,9 +33,11 @@ import dev.saveswap.app.ui.components.StubInfo
 import dev.saveswap.app.ui.theme.FocusMemory
 import dev.saveswap.core.catalog.AccessRoute
 import dev.saveswap.core.catalog.RouteKind
+import dev.saveswap.core.pipeline.Outcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Emulators, the home screen (design §5.1): every installed emulator with its status and the one fix for each
@@ -69,13 +76,16 @@ class HomeModel(app: AppContext) : Dest(app) {
         // Every time the screen shows: counts and backups change on the screens stacked over it.
         LaunchedEffect(Unit) { load() }
         HomeScreen(
-            ui,
+            ui.copy(cutShort = cutShort, lastRun = lastRun),
             list,
             focus,
             onRow = { key -> choose(context, key, tree::launch) },
             onBackups = { nav.select(Section.BACKUPS) },
             onAllFiles = { openAllFilesAccess(context, app) },
             onRefresh = ::load,
+            onOpenCutShort = if (engine.interrupted?.backupPath != null) ::openCutShort else null,
+            onDismissCutShort = ::dismissCutShort,
+            onDismissLastRun = ::dismissLastRun,
         )
         dialog?.let { d ->
             HomeDialogs(
@@ -97,6 +107,36 @@ class HomeModel(app: AppContext) : Dest(app) {
                 },
             )
         }
+    }
+
+    /**
+     * The notice's words for a change cut short before this start ([dev.saveswap.app.engine.Engine.interrupted], Compose
+     * state), naming the emulator as installed; null when there is none.
+     */
+    internal val cutShort: String?
+        get() = engine.interrupted?.let { cutShortText(it, items[it.emulatorId]?.emu?.entry?.displayName ?: it.emulatorId) }
+
+    /** Backup detail for the backup the cut-short change took; the notice stays until it is dismissed. */
+    internal fun openCutShort() {
+        val path = engine.interrupted?.backupPath ?: return
+        scope.launch { app.openBackup(this@HomeModel, File(engine.saveSwapDir, path)) }
+    }
+
+    internal fun dismissCutShort() = engine.dismissInterrupted()
+
+    /**
+     * A run that ended after its screens were cleared ([dev.saveswap.app.engine.Engine.unseenRun]), in the words its
+     * ticket would have used; null when there is none, or it was applied (history and Backups show that one).
+     */
+    internal val lastRun: ApplyNotice?
+        get() = engine.unseenRun?.takeIf { it.result.outcome != Outcome.APPLIED }?.let { run ->
+            val job = run.job
+            val result = resultFor(job.action, jobKind(job), job.backupFolder, run.result, null)
+            ApplyNotice(summary(result, job.toLabel), result.body)
+        }
+
+    internal fun dismissLastRun() {
+        engine.unseenRun = null
     }
 
     /** Reads the emulators again. A newer load cancels this one, so a late result never replaces a newer one. */
@@ -125,7 +165,7 @@ class HomeModel(app: AppContext) : Dest(app) {
             key = emu.key,
             code = Format.code(emu.entry.systems),
             name = emu.entry.displayName,
-            appLabel = emu.appLabel,
+            supporting = supportingText(emu.entry.displayName, emu.appLabel, item.state?.route?.kind),
             status = item.status,
             count = countText(item.status, item.isPc, engine.prefs.saveCount(emu.key)),
         )
@@ -205,8 +245,7 @@ class HomeModel(app: AppContext) : Dest(app) {
             if (p.route.kind == RouteKind.PROVIDER) {
                 if (!Pickers.keepProviderGrant(context, p.route, tree)) app.say("That folder belongs to another app. Pick $name's folder.")
             } else {
-                val path = Pickers.storagePath(tree)
-                if (path == null) app.say("Pick a folder on this Thor's storage or SD card.") else engine.prefs.addPickedFolder(p.emu.key, path)
+                if (!engine.addPickedFolder(p.emu, tree)) app.say(PICK_ON_STORAGE)
             }
         } catch (e: Exception) {
             app.say(Format.problem(e))

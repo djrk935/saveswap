@@ -1,5 +1,10 @@
 package dev.saveswap.app.feature.emulator
 
+import dev.saveswap.app.access.RouteState
+import dev.saveswap.app.access.Status
+import dev.saveswap.app.data.InstalledEmulator
+import dev.saveswap.app.engine.DataRootView
+import dev.saveswap.app.engine.Opened
 import dev.saveswap.app.ui.Format
 import dev.saveswap.core.catalog.Catalog
 import dev.saveswap.core.catalog.PcHint
@@ -16,6 +21,7 @@ import dev.saveswap.core.model.UnitKind
 import dev.saveswap.core.parse.EdenProfile
 import dev.saveswap.core.parse.GciHeader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -30,6 +36,21 @@ class EmulatorLogicTest {
 
     private fun unit(kind: UnitKind = UnitKind.FOLDER, name: String? = "Zelda", key: String = "0100F2C0115B6000") =
         SaveUnit("eden", GameSystem.SWITCH, kind, RelPath.of("user/save/x/$key"), key, name, 13_002_342, 1_766_000_000_000, listOf("switch.eden"))
+
+    @Test
+    fun aFolderIsOfferedOnlyWhenEveryRootWasLeftOutAsUnused() {
+        val note = listOf("RetroArch is set to keep saves next to your games, so it doesn't use its saves folder. Add your ROM folders.")
+        fun opened(id: String, roots: List<DataRootView> = emptyList(), unused: List<String> = note): Opened {
+            val entry = catalog.emulators.first { it.id == id }
+            return Opened(InstalledEmulator(entry, entry.packages.first().id, id), RouteState(entry.routes[0], Status.READY), roots, note, unused)
+        }
+        assertTrue(canPickFolder(opened("retroarch"), allFiles = true))
+        assertFalse(canPickFolder(opened("retroarch"), allFiles = false))
+        assertFalse(canPickFolder(opened("retroarch", roots = listOf(DataRootView(LocalVfs(File(".")), "/storage/emulated/0/roms", null, emptyList()))), allFiles = true))
+        // Missing for another reason, or an emulator whose folders aren't picked: Retry is the way.
+        assertFalse(canPickFolder(opened("retroarch", unused = emptyList()), allFiles = true))
+        assertFalse(canPickFolder(opened("dolphin"), allFiles = true))
+    }
 
     @Test
     fun labelsJoinNamesAndIds() {

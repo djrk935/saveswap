@@ -301,10 +301,11 @@ The owner's bottles live in GameHub Lite / BannerHub, the first target. Winlator
 
 **Picking the bottle**
 - GameHub Lite / BannerHub: one bottle per game at `files/usr/home/virtual_containers/<id>/`, plus `files/usr/home/containers/<n>/`. `drive_c` sits directly inside, with no `.wine` level, and the Wine user is `steamuser` [LIKELY, §8]. Whether `<id>` is a Steam app ID or GameHub's own catalog ID is open [GUESS: catalog ID]. So the app labels each bottle by, in order:
-  1. the game it finds inside: a Steam-emulator `<appid>` folder, or a save folder that matches the chosen backup;
-  2. GameHub's per-game settings, if the provider exposes them;
-  3. a nickname the user sets.
-- Winlator Cmod and Ludashi: `files/imagefs/home/xuser-<N>/.wine/`, named by the `name` field of each container's `.container` JSON. Games are linked through `.desktop` shortcuts in the container's Desktop folder [VERIFIED].
+  1. a nickname the user sets: it always wins;
+  2. the game it finds inside: a Steam-emulator `<appid>` folder, or a save folder that matches the chosen backup;
+  3. GameHub's per-game settings, if the provider exposes them;
+  4. the bottle's own folder name.
+- Winlator Cmod and Ludashi: `files/imagefs/home/xuser-<N>/.wine/`, named by the `name` field of each container's `.container` JSON. Games are linked through `.desktop` shortcuts in the container's Desktop folder [VERIFIED]. A container holds several games, so it keeps its name (or the user's nickname) and the games found inside are listed under it.
 - The app suggests the bottle that already holds this game's save folder.
 
 **Route A: Ludusavi backups** (games that save through their own code: Documents, AppData, Saved Games)

@@ -242,6 +242,21 @@ class DataRootsTest {
     }
 
     @Test
+    fun retroArchSavingNextToTheGamesHasNoSaveFolder() {
+        // RetroArch then ignores savefile_directory: this route holds no data root, only the note that says why.
+        val on = storage("savefile_directory = \"/storage/emulated/0/RetroArch/saves/custom\"\nsavefiles_in_content_dir = \"true\"\n")
+        on.dir("RetroArch/saves/custom")
+        val r = locateRetroArch(on, on)
+        assertTrue(r.unused)
+        assertTrue(r.notes.single().endsWith("Add your ROM folders."), r.notes.toString())
+
+        // Off, the save folder counts as before.
+        val off = storage("savefile_directory = \"/storage/emulated/0/RetroArch/saves/custom\"\nsavefiles_in_content_dir = \"false\"\n", name = "off")
+        off.dir("RetroArch/saves/custom")
+        assertEquals(DataRootResult(inRoute("RetroArch/saves/custom"), emptyList()), locateRetroArch(off, off))
+    }
+
+    @Test
     fun retroArchDefaultOrEmptyMeansUnset() {
         for ((i, value) in listOf("\"default\"", "\"\"", "").withIndex()) {
             val t = storage("savefile_directory = $value\n", name = "s$i")

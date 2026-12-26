@@ -29,8 +29,8 @@ import dev.saveswap.app.ui.theme.initialFocus
 internal fun Modifier.lead(on: Boolean): Modifier = if (on) initialFocus() else this
 
 /**
- * The primary button while its work runs: the same marigold stock, a spinner in place of the icon, and no action,
- * so a second press can't start the work twice.
+ * The primary button while its work runs: a marigold spinner in place of the icon, on the dark stock of a button
+ * that is off so it doesn't look pressable, and no action, so a second press can't start the work twice.
  */
 @Composable
 internal fun BusyButton(text: String, modifier: Modifier = Modifier) {
@@ -39,10 +39,10 @@ internal fun BusyButton(text: String, modifier: Modifier = Modifier) {
         modifier = modifier.heightIn(min = 48.dp),
         enabled = false,
         shape = Corner,
-        colors = ButtonDefaults.buttonColors(disabledContainerColor = Palette.Marigold, disabledContentColor = Palette.StockInk),
+        colors = ButtonDefaults.buttonColors(disabledContainerColor = Palette.Surface3, disabledContentColor = Palette.Ink),
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
-        CircularProgressIndicator(Modifier.size(18.dp), color = Palette.StockInk, strokeWidth = 2.dp)
+        CircularProgressIndicator(Modifier.size(18.dp), color = Palette.Marigold, strokeWidth = 2.dp)
         Spacer(Modifier.width(8.dp))
         Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
@@ -50,7 +50,7 @@ internal fun BusyButton(text: String, modifier: Modifier = Modifier) {
 
 /**
  * A row of plain text the D-pad can reach (a file mapping, a skipped entry, a leftover). Unlike a list row's
- * one-line title, the text wraps, because the user has to read all of it.
+ * title, which stops at two lines, the text wraps, because the user has to read all of it.
  */
 @Composable
 internal fun TextRow(text: String, modifier: Modifier = Modifier) {

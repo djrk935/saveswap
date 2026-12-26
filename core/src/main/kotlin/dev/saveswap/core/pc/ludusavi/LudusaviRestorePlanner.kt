@@ -49,6 +49,7 @@ object LudusaviRestorePlanner {
      *   root. Ludusavi writes every entry with ZIP64 fields; Android's reading of a real one is still to be checked on
      *   the device (design §8).
      * @param steamEmuFolderFor see [WinePathMapper]; only used when [allowSteamUserdata] is set ([GUESS], off by default).
+     * @param root the [Target.root] of the data root the bottle is in.
      * @throws ConvertException when the game's mapping.yaml can't be used, nothing can be restored, a limit is passed,
      *   or a backed-up file is missing, unreadable or doesn't match mapping.yaml; [java.io.IOException] when the
      *   bottle itself can't be listed.
@@ -60,6 +61,7 @@ object LudusaviRestorePlanner {
         openZip: (Vfs, RelPath) -> Vfs,
         steamEmuFolderFor: (String) -> RelPath?,
         allowSteamUserdata: Boolean = false,
+        root: String? = null,
     ): LudusaviRestorePlan {
         val mapping = game.mapping ?: throw ConvertException(game.problem ?: "This Ludusavi backup can't be read")
         val state = mapping.newestState()
@@ -111,6 +113,7 @@ object LudusaviRestorePlanner {
             exists = true,
             gameKey = mapping.name,
             backupScope = BackupScope.TOUCHED_FILES,
+            root = root,
         )
         val warnings = if (skipped.isEmpty()) emptyList() else listOf("${skipped.size} item(s) in the backup are not restored; see the list")
         val plan = WritePlan(target, emptyList(), kept.flatMap { it.second.newFolders }.distinct(), writes, warnings, needsSecondConfirm = false)

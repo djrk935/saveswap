@@ -142,16 +142,26 @@ class CemuConverterTest {
     @Test
     fun otherThorAccountsKeepTheirSaves() {
         pcSave("101c9500", "80000004")
-        val plan = cemu.plan(pick("101c9500"), thorSave("80000002", "80000003"))
+        val plan = cemu.plan(pick("101c9500"), thorSave("80000001", "80000003"))
         assertTrue(plan.needsSecondConfirm)
         assertTrue("80000001" in plan.warnings.single(), plan.warnings.toString())
         plan.applyForTest()
         assertEquals(
-            listOf(
-                "meta/meta.xml", "user/80000001/slot0.dat", "user/80000002/old.dat", "user/80000003/old.dat",
-                "user/common/common.dat",
-            ),
+            listOf("meta/meta.xml", "user/80000001/slot0.dat", "user/80000003/old.dat", "user/common/common.dat"),
             files(),
+        )
+        assertEquals("save of 80000004", text("user/80000001/slot0.dat"))
+    }
+
+    @Test
+    fun severalThorAccountsWithoutTheDefaultAreRefused() {
+        pcSave("101c9500", "80000001")
+        val e = assertFailsWith<ConvertException> { cemu.plan(pick("101c9500"), thorSave("80000002", "80000003")) }
+        assertEquals(
+            "This game's save on the Thor has 2 Cemu accounts (80000002, 80000003) and none is Cemu's default, 80000001, " +
+                "so SaveSwap can't tell which one is yours. On the Thor, move the other accounts' folders out of user/ in " +
+                "this save, then replace again.",
+            e.message,
         )
     }
 

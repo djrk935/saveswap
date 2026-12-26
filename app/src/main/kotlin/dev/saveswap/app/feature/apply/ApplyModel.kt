@@ -12,19 +12,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.saveswap.app.access.AllFilesAccess
 import dev.saveswap.app.engine.WriteJob
+import dev.saveswap.app.feature.backups.openBackup
 import dev.saveswap.app.nav.AppContext
 import dev.saveswap.app.nav.Dest
 import dev.saveswap.app.nav.Section
 import dev.saveswap.app.ui.Format
-import dev.saveswap.app.ui.Ic
 import dev.saveswap.app.ui.components.TicketField
 import dev.saveswap.core.model.UnitKind
 import dev.saveswap.core.pipeline.PipelineResult
+import dev.saveswap.core.pipeline.RunListener
+import dev.saveswap.core.pipeline.RunStage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.concurrent.thread
 
 /**
  * The ticket for one write (design §5.1 Replace preview, §5.4 steps 4 to 9): FROM, TO and the backup stub, the
@@ -42,11 +46,7 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
 
     private val name = job.opened.name
     private val plan = (job as? WriteJob.Write)?.plan
-    private val kind = when (job) {
-        is WriteJob.Write -> if (job.plan.target.exists) JobKind.REPLACE else JobKind.ADD
-        is WriteJob.Undo -> JobKind.UNDO
-        is WriteJob.Restore -> JobKind.RESTORE
-    }
+    private val kind = jobKind(job)
     private val fromField = when (job) {
         is WriteJob.Write -> TicketField("FROM", job.fromLabel, job.fromDetail)
         is WriteJob.Undo -> backupField(job.backup.file)
@@ -59,11 +59,7 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
     }
 
     private val warning = planWarning(kind, isCard, plan?.warnings.orEmpty())
-    private val icon = when (kind) {
-        JobKind.UNDO -> Ic.undo
-        JobKind.ADD -> Ic.add
-        else -> Ic.restore
-    }
+    private val icon = actionIcon(kind)
 
     private var phase by mutableStateOf(ApplyPhase.PREVIEW)
     private var block by mutableStateOf<ApplyBlock?>(null)
@@ -73,6 +69,7 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
     private var lead by mutableStateOf(ApplyLead.NONE)
     private var askSecond by mutableStateOf(false)
     private var result by mutableStateOf<ApplyResult?>(null)
+    private var stage by mutableStateOf<RunStage?>(null)
     private var backup by mutableStateOf<File?>(null)
 
     /** The one check (or close) in flight; a newer one cancels it, so a late answer can't overwrite a newer state. */
@@ -81,23 +78,30 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
     private var popped = false
 
     val ui: ApplyUi
-        get() = ApplyUi(
-            action = job.action,
-            emulator = name,
-            fields = listOf(fromField, TicketField("TO", job.toLabel, job.toDetail)),
-            stub = stubFor(job.backupFolder, backup),
-            phase = phase,
-            warning = warning,
-            block = block,
-            closed = closed,
-            confirmedClosed = confirmedClosed,
-            closing = closing,
-            lead = lead,
-            result = result,
-            lines = (job as? WriteJob.Write)?.lines.orEmpty(),
-            askSecond = if (askSecond) secondLook(warning) else null,
-            icon = icon,
-        )
+        get() {
+            // Another screen's change; Engine.busy is Compose state, so the ticket follows it.
+            val busy = phase == ApplyPhase.PREVIEW && engine.busy
+            return ApplyUi(
+                action = job.action,
+                emulator = name,
+                fields = listOf(fromField, TicketField("TO", job.toLabel, job.toDetail)),
+                stub = stubFor(job.backupFolder, backup),
+                phase = phase,
+                warning = warning,
+                block = block,
+                closed = closed,
+                confirmedClosed = confirmedClosed,
+                closing = closing,
+                lead = waitingLead(lead, busy),
+                result = result,
+                lines = (job as? WriteJob.Write)?.lines.orEmpty(),
+                askSecond = if (askSecond) secondLook(warning) else null,
+                icon = icon,
+                stage = stage,
+                hasBackup = backup != null,
+                busy = busy,
+            )
+        }
 
     @Composable
     override fun Content() {
@@ -190,21 +194,32 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
         lead = ApplyLead.NONE
         writing = true
         val confirmed = confirmedClosed
+        // Heard on the engine's IO thread, where a throw would cut the write short: handed to the main thread, and
+        // dropped once the result is in. From WRITING on, the stub names the backup while the save is written.
+        val listener = RunListener { now, file ->
+            scope.launch {
+                if (phase != ApplyPhase.WORKING) return@launch
+                stage = now
+                if (file != null) backup = file
+            }
+        }
         app.scope.launch {
             var outcome: PipelineResult? = null
             var crash: String? = null
             try {
-                outcome = engine.run(job, confirmed)
+                outcome = engine.run(job, confirmed, listener)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 crash = Format.problem(e)
             } finally {
                 writing = false
-                if (popped) closeStaged()
+                // Cleared mid-write (the app's scope is gone): no retry can reuse the copy any more.
+                if (popped || !app.scope.isActive) closeStaged()
             }
             val ended = resultFor(job.action, kind, job.backupFolder, outcome, crash)
-            backup = outcome?.backup
+            // A run that crashed after its backup still has it.
+            backup = outcome?.backup ?: backup
             result = ended
             phase = ApplyPhase.RESULT
             lead = ApplyLead.DONE
@@ -216,6 +231,7 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
     override fun retry() {
         if (phase != ApplyPhase.RESULT || result?.canRetry != true) return
         result = null
+        stage = null
         backup = null
         phase = ApplyPhase.PREVIEW
         lead = ApplyLead.NONE
@@ -234,6 +250,12 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
 
     override fun openBackups() = nav.select(Section.BACKUPS)
 
+    /** The torn stub: Backup detail for this change's backup, over the ticket, so Back returns to it. */
+    override fun openBackup() {
+        val file = backup?.takeIf { result?.success == true } ?: return
+        scope.launch { app.openBackup(this@ApplyModel, file) }
+    }
+
     private fun open(context: Context, intent: Intent) {
         try {
             context.startActivity(intent)
@@ -246,6 +268,17 @@ class ApplyModel(app: AppContext, val job: WriteJob) : Dest(app), ApplyActions {
 
     private fun closeStaged() {
         val staged = (job as? WriteJob.Write)?.staged ?: return
+        // The app's scope runs nothing once it is cancelled.
+        if (!app.scope.isActive) {
+            thread {
+                try {
+                    staged.close()
+                } catch (e: Exception) {
+                    // left for the cache cleanup at the next start
+                }
+            }
+            return
+        }
         app.scope.launch(Dispatchers.IO) {
             try {
                 staged.close()

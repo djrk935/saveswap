@@ -1,6 +1,9 @@
 package dev.saveswap.app.ui.components
 
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,13 +29,17 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,12 +49,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.saveswap.app.engine.Engine
+import dev.saveswap.app.ui.Format
 import dev.saveswap.app.ui.Ic
 import dev.saveswap.app.ui.theme.Corner
 import dev.saveswap.app.ui.theme.Palette
 import dev.saveswap.app.ui.theme.focusRing
 import dev.saveswap.app.ui.theme.initialFocus
 import dev.saveswap.app.ui.theme.tabular
+import kotlinx.coroutines.delay
 
 /** The margins of every screen's body; lists pass it as their content padding. */
 val ScreenPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)
@@ -120,9 +130,26 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
-/** An action that destroys something (Delete backup): red stock with black ink. Confirm it with [ConfirmDialog]. */
+/**
+ * An action on a screen that destroys something (Delete): red words in a red outline, no fill, so it never weighs as
+ * much as the screen's main action. Confirm it with [ConfirmDialog].
+ */
 @Composable
-fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true) {
+fun DestructiveButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true) {
+    OutlinedButton(
+        onClick,
+        modifier.focusRing().heightIn(min = 48.dp),
+        enabled = enabled,
+        shape = Corner,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Palette.Red, disabledContentColor = Palette.Ink2),
+        border = BorderStroke(1.dp, if (enabled) Palette.Red else Palette.Hairline),
+        contentPadding = ButtonPadding,
+    ) { ButtonFace(text, icon) }
+}
+
+/** The confirm of a [ConfirmDialog] that destroys something (Delete backup): red stock with black ink, used nowhere else. */
+@Composable
+private fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true) {
     Button(
         onClick,
         modifier.focusRing().heightIn(min = 48.dp),
@@ -150,7 +177,8 @@ private val Tone.icon: Int
 /**
  * A block that tells the user something about the screen: why it is read-only, what a step needs, what went
  * wrong and the way out. A tinted container with a leading icon (never a bar down one side), and an optional
- * [action] such as the button that fixes it.
+ * [action] such as the button that fixes it: under the words, or with [actionBeside] at their end, which takes no
+ * height of its own.
  */
 @Composable
 fun Notice(
@@ -159,6 +187,7 @@ fun Notice(
     body: String? = null,
     tone: Tone = Tone.NEUTRAL,
     @DrawableRes icon: Int = tone.icon,
+    actionBeside: Boolean = false,
     action: (@Composable () -> Unit)? = null,
 ) {
     Surface(modifier.fillMaxWidth(), shape = Corner, color = tone.container, contentColor = tone.onContainer) {
@@ -168,10 +197,53 @@ fun Notice(
                 Text(title, style = MaterialTheme.typography.titleSmall, color = Palette.Ink)
                 // A readable measure on the wide screen; at 731 dp the notice is narrower than this anyway.
                 if (body != null) Text(body, Modifier.widthIn(max = 640.dp), style = MaterialTheme.typography.bodyMedium)
-                if (action != null) Box(Modifier.padding(top = 8.dp)) { action() }
+                if (action != null && !actionBeside) Box(Modifier.padding(top = 8.dp)) { action() }
             }
+            if (action != null && actionBeside) Box(Modifier.align(Alignment.CenterVertically)) { action() }
         }
     }
+}
+
+/**
+ * Why a screen's writes are off while another screen's change is written (one at a time). Focusable, so it can hold
+ * the D-pad while they are; [modifier] goes on that focus stop.
+ */
+@Composable
+fun WritingNotice(modifier: Modifier = Modifier) {
+    val stuck = rememberStuckNote()
+    Notice(
+        "Another change is still being written",
+        modifier.focusRing().focusable(),
+        body = listOfNotNull("You can go ahead when it's done.", stuck).joinToString(" "),
+    )
+}
+
+/** How long the running change may stay on one stage before the screens say it looks stuck. */
+internal const val STUCK_AFTER_MS = 2 * 60 * 1000L
+
+/**
+ * What to add to a line about the running change when it last moved on at [since] and it is [now] (both
+ * elapsedRealtime; [since] null when none runs): null while it moves, else that it looks stuck and the safe way out.
+ */
+internal fun stuckNote(since: Long?, now: Long): String? =
+    if (since == null || now - since < STUCK_AFTER_MS) {
+        null
+    } else {
+        "It looks stuck. If it stays like this, force-stop SaveSwap in Android's settings. That is safe: SaveSwap recorded " +
+            "the change before it began, and shows it with its backup the next time it starts."
+    }
+
+/** [stuckNote] for the change running now ([Engine.lastStep]), read again when its two minutes are up. */
+@Composable
+fun rememberStuckNote(): String? {
+    val since = Engine.lastStep
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(since) {
+        if (since == null) return@LaunchedEffect
+        delay((since + STUCK_AFTER_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        now = SystemClock.elapsedRealtime()
+    }
+    return stuckNote(since, now)
 }
 
 /** Work in progress that fills the screen: a marigold spinner and what is happening. */
@@ -211,14 +283,14 @@ fun EmptyState(title: String, modifier: Modifier = Modifier, body: String? = nul
     }
 }
 
-/** Label and value pairs (a game's ids and paths, a backup's manifest), values in tabular figures. */
+/** Label and value pairs (a game's ids and paths, a backup's manifest), values in tabular figures; a path breaks only after a "/". */
 @Composable
 fun Facts(facts: List<Pair<String, String>>, modifier: Modifier = Modifier, labelWidth: Dp = 140.dp) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         facts.forEach { (label, value) ->
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(label, Modifier.width(labelWidth), style = MaterialTheme.typography.bodyMedium, color = Palette.Ink2)
-                Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.tabular(), color = Palette.Ink)
+                Text(Format.breakable(value), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.tabular(), color = Palette.Ink)
             }
         }
     }

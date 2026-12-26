@@ -11,10 +11,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.saveswap.app.access.AllFilesAccess
 import dev.saveswap.app.data.InstalledEmulator
+import dev.saveswap.app.engine.Engine
 import dev.saveswap.app.nav.AppContext
 import dev.saveswap.app.nav.Dest
 import dev.saveswap.app.ui.Format
 import dev.saveswap.app.ui.theme.FocusMemory
+import dev.saveswap.core.pipeline.BackupInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -73,25 +75,7 @@ class BackupsModel(app: AppContext) : Dest(app) {
         val backups = engine.backups()
         val emulators = engine.installed()
         installed = emulators
-        return withContext(Dispatchers.IO) {
-            val byFolder = backups.groupBy { it.emulatorId }
-            val nameIds = byFolder.mapValues { (_, infos) -> nameId(infos) }
-            val names = emulatorNames(
-                nameIds.values.distinct(),
-                installed = emulators.associate { it.key to it.entry.displayName },
-                catalog = engine.catalog.emulators.associate { it.id to it.displayName },
-            )
-            val zone = ZoneId.systemDefault()
-            backups.map { info ->
-                Listed(
-                    info,
-                    emulator = names.getValue(nameIds.getValue(info.emulatorId)),
-                    game = gameTitle(info, engine.prefs::nickname),
-                    sizeBytes = info.file.length(),
-                    takenAt = takenAt(info, zone) { info.file.lastModified() },
-                )
-            }
-        }
+        return withContext(Dispatchers.IO) { engine.listed(backups, emulators) }
     }
 
     private fun open(key: String) {
@@ -116,5 +100,29 @@ class BackupsModel(app: AppContext) : Dest(app) {
         } catch (e: ActivityNotFoundException) {
             app.say("This Thor has no All files access screen to open. Turn it on in Android Settings › Apps › SaveSwap.")
         }
+    }
+}
+
+/**
+ * [backups] as the Backups screens show them: each under its emulator's heading (its name, from the [installed]
+ * emulators or the catalog), with its game's title (the nickname first), size and time. Reads the zips' sizes and
+ * times, so call it on the IO thread.
+ */
+internal fun Engine.listed(backups: List<BackupInfo>, installed: List<InstalledEmulator>): List<Listed> {
+    val nameIds = backups.groupBy { it.emulatorId }.mapValues { (_, infos) -> nameId(infos) }
+    val names = emulatorNames(
+        nameIds.values.distinct(),
+        installed = installed.associate { it.key to it.entry.displayName },
+        catalog = catalog.emulators.associate { it.id to it.displayName },
+    )
+    val zone = ZoneId.systemDefault()
+    return backups.map { info ->
+        Listed(
+            info,
+            emulator = names.getValue(nameIds.getValue(info.emulatorId)),
+            game = gameTitle(info, prefs::nickname),
+            sizeBytes = info.file.length(),
+            takenAt = takenAt(info, zone) { info.file.lastModified() },
+        )
     }
 }

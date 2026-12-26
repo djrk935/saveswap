@@ -12,6 +12,8 @@ import dev.saveswap.core.fs.readBytes
 import dev.saveswap.core.fs.walkFiles
 import dev.saveswap.core.fs.writeBytes
 import dev.saveswap.core.model.UnitKind
+import dev.saveswap.core.pipeline.Stager
+import dev.saveswap.core.zip.ZipFixtures
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -98,6 +100,29 @@ class SwitchConverterTest {
         assertFalse(plan.needsSecondConfirm)
         plan.applyForTest()
         assertEquals(mapOf(".yuzu_save_size" to "size", "main.sav" to "new", "slots/1.bin" to "s1"), texts(dst, UNIT))
+    }
+
+    @Test
+    fun osClutterBesideARyujinxSaveIsIgnoredAndNotCopied() {
+        put(
+            src,
+            "0000000000000005/0/main.sav" to "new",
+            "0000000000000005/0/.DS_Store" to "mac",
+            "0000000000000005/1/main.sav" to "working",
+            "0000000000000005/ExtraData0" to extraData(0x0100F2C0115B6000),
+            "0000000000000005/.DS_Store" to "mac",
+            "0000000000000005/__MACOSX/0/._main.sav" to "fork",
+            "0000000000000005/Thumbs.db" to "win",
+            "0000000000000005/desktop.ini" to "win",
+        )
+        put(dst, "$UNIT/main.sav" to "old")
+        val source = source("0000000000000005")
+
+        val found = assertNotNull(converter.detect(source))
+        assertEquals(TITLE, found.gameKey)
+        assertEquals("Ryujinx save, 1 file, 3 B", found.summary)
+        converter.plan(source, target()).applyForTest()
+        assertEquals(mapOf("main.sav" to "new"), texts(dst, UNIT))
     }
 
     @Test
@@ -335,6 +360,111 @@ class SwitchConverterTest {
     }
 
     @Test
+    fun titleFolderWithSlotFoldersBesideItsOtherFilesIsCopiedWhole() {
+        // BotW keeps numbered slot folders beside option.sav: a title folder, not a Ryujinx save-data folder.
+        put(src, *BOTW_SAVE.map { (path, text) -> "$BOTW/$path" to text }.toTypedArray())
+        put(dst, "$BOTW_UNIT/0/game_data.sav" to "old", "$BOTW_UNIT/option.sav" to "old", "$BOTW_UNIT/.yuzu_save_size" to "size")
+        val found = assertNotNull(converter.detect(source(BOTW)))
+        assertEquals(BOTW, found.gameKey)
+        assertEquals("Eden/yuzu save, 5 files, 20 B", found.summary)
+
+        val plan = converter.plan(source(BOTW), target(BOTW_UNIT, key = BOTW))
+        assertTrue(plan.warnings.isEmpty())
+        assertTrue(plan.deletes.isEmpty())
+        plan.applyForTest()
+        assertEquals(BOTW_SAVE + (".yuzu_save_size" to "size"), texts(dst, BOTW_UNIT))
+
+        // Its name gives the game, so another game's target warns.
+        val other = converter.plan(source(BOTW), target(exists = false))
+        assertEquals(listOf("This save is for $BOTW, but you picked $TITLE."), other.warnings)
+        assertTrue(other.needsSecondConfirm)
+    }
+
+    @Test
+    fun zippedTitleFolderWithSlotFoldersIsCopiedWholeToo() {
+        val zips = tmp.newFolder("zips")
+        val entries = BOTW_SAVE.map { (path, text) -> path to text.toByteArray() }
+        // The folder zipped as it is, and its contents zipped under its name.
+        ZipFixtures.zip(File(zips, "botw.zip"), *entries.map { (path, data) -> "$BOTW/$path" to data }.toTypedArray())
+        ZipFixtures.zip(File(zips, "$BOTW.zip"), *entries.toTypedArray())
+        val stager = Stager(tmp.newFolder("cache"))
+        for (zip in listOf("botw.zip", "$BOTW.zip")) {
+            stager.stage(LocalVfs(zips), p(zip), zip).use { staged ->
+                val found = assertNotNull(converter.detect(staged.source), zip)
+                assertEquals(BOTW, found.gameKey, zip)
+                assertEquals("Eden/yuzu save, 5 files, 20 B", found.summary, zip)
+                val plan = converter.plan(staged.source, target(BOTW_UNIT, exists = false, key = BOTW))
+                assertEquals(BOTW_SAVE.keys.sorted().map { "$BOTW_UNIT/$it" }, plan.writes.map { it.dst.value }, zip)
+            }
+        }
+    }
+
+    @Test
+    fun edenAccountFolderPickedWholeStillCopiesOnlyItsZeroFolder() {
+        // Eden's account layout keeps the save in <title>/0, with nothing beside it.
+        put(src, "$TITLE/0/save.dat" to "new", "$TITLE/0/sub/b.dat" to "b")
+        val account = "user/save/account/8b1e6f2b8c1d1f4a82716f5e3e7d0c9a/$TITLE/0"
+        put(dst, "$account/save.dat" to "old")
+        // Its name gives the game, so another game's target warns.
+        assertEquals(TITLE, converter.detect(source(TITLE))?.gameKey)
+        val other = converter.plan(source(TITLE), target(account, key = BOTW))
+        assertEquals(listOf("This save is for $TITLE, but you picked $BOTW."), other.warnings)
+        assertTrue(other.needsSecondConfirm)
+        converter.plan(source(TITLE), target(account)).applyForTest()
+        assertEquals(mapOf("save.dat" to "new", "sub/b.dat" to "b"), texts(dst, account))
+    }
+
+    @Test
+    fun titleFolderInsideAnotherFolderIsTheSaveNotNestedInIt() {
+        // A transfer folder holding the title folder, without 0000000000000000/<profile> above it.
+        put(src, "Switch saves/$TITLE/save.dat" to "new", "Switch saves/$TITLE/.yuzu_save_size" to "pc")
+        put(dst, "$UNIT/save.dat" to "old", "$UNIT/.yuzu_save_size" to "size")
+        val found = assertNotNull(converter.detect(source("Switch saves")))
+        assertEquals(TITLE, found.gameKey)
+        assertEquals("Eden/yuzu save, 1 file, 3 B", found.summary)
+
+        // Its name gives the game, so another game's target warns.
+        val other = converter.plan(source("Switch saves"), target(key = BOTW))
+        assertEquals(listOf("This save is for $TITLE, but you picked $BOTW."), other.warnings)
+        assertTrue(other.needsSecondConfirm)
+
+        val plan = converter.plan(source("Switch saves"), target())
+        assertEquals(listOf("$UNIT/save.dat"), plan.writes.map { it.dst.value })
+        assertTrue(plan.deletes.isEmpty())
+        plan.applyForTest()
+        assertEquals(mapOf(".yuzu_save_size" to "size", "save.dat" to "new"), texts(dst, UNIT))
+    }
+
+    @Test
+    fun profileFolderHoldingTwoTitleFoldersIsRefused() {
+        // The empty title folder beside them holds no save, so it isn't counted.
+        put(src, "$PROFILE/$TITLE/a" to "1", "$PROFILE/$BOTW/b" to "2", "$PROFILE/0100000000010000/" to "")
+        assertNull(assertNotNull(converter.detect(source(PROFILE))).gameKey)
+        val e = assertFailsWith<ConvertException> { converter.plan(source(PROFILE), target()) }
+        assertEquals("This folder holds 2 Switch saves ($BOTW, $TITLE): copy just the one game's folder.", e.message)
+    }
+
+    @Test
+    fun zipHoldingATitleFolderAndAReadmeCopiesOnlyTheTitleFolder() {
+        val zips = tmp.newFolder("zips")
+        ZipFixtures.zip(File(zips, "totk.zip"), "$TITLE/save.dat" to "new".toByteArray(), "readme.txt" to "hi".toByteArray())
+        put(dst, "$UNIT/save.dat" to "old")
+        Stager(tmp.newFolder("cache")).stage(LocalVfs(zips), p("totk.zip"), "totk.zip").use { staged ->
+            assertEquals(TITLE, converter.detect(staged.source)?.gameKey)
+            converter.plan(staged.source, target()).applyForTest()
+        }
+        assertEquals(mapOf("save.dat" to "new"), texts(dst, UNIT))
+    }
+
+    @Test
+    fun folderHoldingOnlyIdFoldersWithNoGameSaveIsRefused() {
+        // Eden's system saves, picked by mistake: copied as they are, they would end up inside the title folder.
+        put(src, "save/8000000000000010/su/avators/profiles.dat" to "p")
+        val e = assertFailsWith<ConvertException> { converter.plan(source("save"), target()) }
+        assertEquals("This folder holds only folders named by IDs, not a game's save: copy just the one game's folder.", e.message)
+    }
+
+    @Test
     fun extractedZipShapedRoots() {
         // The inside of a Ryujinx save-data folder, zipped and unpacked into a folder named after the zip.
         put(
@@ -406,5 +536,16 @@ class SwitchConverterTest {
         const val TITLE = "0100F2C0115B6000"
         const val PROFILE = "2B6F1E8B1D8C4A1F9A0C7D3E5F607182"
         const val UNIT = "user/save/0000000000000000/$PROFILE/$TITLE"
+        const val BOTW = "01007EF00011E000"
+        const val BOTW_UNIT = "user/save/0000000000000000/$PROFILE/$BOTW"
+
+        /** BotW's save as Eden keeps it in its title folder: numbered slot folders beside option.sav. */
+        val BOTW_SAVE = mapOf(
+            "0/game_data.sav" to "slot0",
+            "0/caption.jpg" to "c0",
+            "1/game_data.sav" to "slot1",
+            "2/game_data.sav" to "slot2",
+            "option.sav" to "opt",
+        )
     }
 }

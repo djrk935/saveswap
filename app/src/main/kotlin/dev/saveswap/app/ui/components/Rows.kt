@@ -111,7 +111,8 @@ fun ListRow(
                     title,
                     style = MaterialTheme.typography.titleMedium,
                     color = if (enabled) Palette.Ink else Palette.Ink2,
-                    maxLines = 1,
+                    // Two lines: game titles run long, and the title is what the user reads to choose.
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (supporting != null) {

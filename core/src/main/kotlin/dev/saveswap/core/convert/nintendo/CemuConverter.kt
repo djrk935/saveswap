@@ -34,10 +34,11 @@ import java.util.Locale
  * folder holding user/, whose game then comes from meta/meta.xml. A game's install folder (it holds code/) is not a save.
  *
  * The PC account folder is renamed to the Thor's: the one account folder in the current save, else 80000001, Cemu's
- * default on both sides [VERIFIED]. A save holding several account folders is refused, and so is one with no file in
- * user/: Cemu makes meta/ and the empty user folders when a game sets up its save folder [VERIFIED: iosu_acp.cpp
- * _ACPCreateSaveDir], so such a pick holds no save data. user/common/ and meta/ are copied as they are; when the pick has
- * no meta/, the Thor's is kept, and other accounts' folders on the Thor always stay.
+ * default on both sides [VERIFIED]; a current save with several account folders, none of them 80000001, is refused,
+ * since nothing says which one is the user's. A picked save holding several account folders is refused, and so is one
+ * with no file in user/: Cemu makes meta/ and the empty user folders when a game sets up its save folder
+ * [VERIFIED: iosu_acp.cpp _ACPCreateSaveDir], so such a pick holds no save data. user/common/ and meta/ are copied as
+ * they are; when the pick has no meta/, the Thor's is kept, and other accounts' folders on the Thor always stay.
  */
 class CemuConverter : Converter {
     override val id: String = ConverterIds.WIIU_CEMU
@@ -53,6 +54,13 @@ class CemuConverter : Converter {
         requireKind(target, UnitKind.FOLDER, "a Cemu save folder")
         val save = read(source)
         val thorIds = targetAccounts(target)
+        if (thorIds.size > 1 && DEFAULT_ACCOUNT !in thorIds) {
+            throw ConvertException(
+                "This game's save on the Thor has ${thorIds.size} Cemu accounts (${thorIds.joinToString()}) and none is " +
+                    "Cemu's default, $DEFAULT_ACCOUNT, so SaveSwap can't tell which one is yours. On the Thor, move the " +
+                    "other accounts' folders out of user/ in this save, then replace again.",
+            )
+        }
         val thorId = thorIds.singleOrNull() ?: DEFAULT_ACCOUNT
         val user = save.folder.child(USER)
         val pick = if (save.accountId == null || save.accountId == thorId) {

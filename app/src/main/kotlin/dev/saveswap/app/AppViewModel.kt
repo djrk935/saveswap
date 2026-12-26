@@ -11,6 +11,7 @@ import dev.saveswap.app.feature.home.HomeModel
 import dev.saveswap.app.feature.settings.SettingsModel
 import dev.saveswap.app.nav.AppContext
 import dev.saveswap.app.nav.Section
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
@@ -36,6 +37,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     init {
         val leftovers = app.engine.cacheLeftovers()
         viewModelScope.launch(Dispatchers.IO) { app.engine.deleteLeftovers(leftovers) }
+        viewModelScope.launch {
+            try {
+                app.engine.settleInterrupted()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Every write settles it first too, and says why when it still can't.
+            }
+        }
         Shizuku.addBinderReceivedListener(onBinder)
         Shizuku.addBinderDeadListener(onBinderDead)
         Shizuku.addRequestPermissionResultListener(onPermission)

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.saveswap.app.access.AllFilesAccess
 import dev.saveswap.app.data.InstalledEmulator
 import dev.saveswap.app.engine.UserException
 import dev.saveswap.app.engine.WriteJob
@@ -18,8 +19,11 @@ import dev.saveswap.core.pipeline.HistoryAction
 import dev.saveswap.core.pipeline.Outcome
 import dev.saveswap.core.pipeline.PipelineResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * One backup (design §5.7): its stub and facts, Restore (through the Apply ticket, like every write) and Delete
@@ -47,7 +51,7 @@ class BackupModel internal constructor(
     }
 
     val ui: BackupUi
-        get() = backupUi(item, before, engine.emulatorOf(item.info, installed) != null, installed.map { it.key }, preparing, askDelete)
+        get() = backupUi(item, before, engine.emulatorOf(item.info, installed) != null, installed.map { it.key }, preparing, askDelete, engine.busy)
 
     @Composable
     override fun Content() {
@@ -68,7 +72,10 @@ class BackupModel internal constructor(
         null // without its history line, the manifest still names the source
     }
 
-    /** Opens the emulator, finds the data root the backup goes back into, and opens the Restore ticket. */
+    /**
+     * Opens the emulator, finds the data root the backup goes back into ([dev.saveswap.app.engine.Engine.rootFor]), and
+     * opens the Restore ticket. When that root can't be told, says why and opens nothing.
+     */
     override fun restore() {
         val m = item.info.manifest ?: return
         if (preparing) return
@@ -79,22 +86,19 @@ class BackupModel internal constructor(
                 installed = found
                 val emu = engine.emulatorOf(item.info, found) ?: return@launch
                 val opened = engine.open(emu)
-                val root = engine.rootFor(opened, item.info)
-                if (root == null) {
-                    app.say(opened.notes.firstOrNull() ?: "SaveSwap can't reach any of ${opened.name}'s save folders.")
-                    return@launch
-                }
                 val unit = RelPath.parseOrNull(m.unitPath)
                 if (unit == null) {
                     app.say("This backup names a save path SaveSwap can't use: ${m.unitPath}")
                     return@launch
                 }
+                val root = engine.rootFor(opened, item.info)
                 val job = WriteJob.Restore(
                     opened,
                     toLabel = restoreLabel(opened.name, profileName(m.unitPath, root.eden?.profiles), item.game),
-                    toDetail = restoreDetail(m.gameKey, m.unitPath),
-                    backupFolder = engine.backupFolder(Target(root.vfs, m.emulatorId, m.kind, unit, exists = true, gameKey = m.gameKey)),
+                    toDetail = opened.detailIn(root, restoreDetail(m.gameKey, m.unitPath)),
+                    backupFolder = engine.backupFolder(Target(root.vfs, m.emulatorId, m.kind, unit, exists = true, gameKey = m.gameKey, root = root.id)),
                     vfs = root.vfs,
+                    root = root.id,
                     backup = item.info,
                 )
                 // The user may have switched sections meanwhile: the ticket opens only over this screen.
@@ -143,4 +147,26 @@ class BackupModel internal constructor(
             }
         }
     }
+}
+
+/**
+ * Opens Backup detail for [file], a zip in SaveSwap/Backups, over [from] while it is the screen showing, read the way
+ * the Backups list reads it. When it can't be read, says why and opens nothing.
+ */
+internal suspend fun AppContext.openBackup(from: Dest, file: File) {
+    val (item, installed) = try {
+        val info = engine.backup(file)
+        if (info == null) {
+            say(if (AllFilesAccess.isGranted()) "${file.name} isn't in SaveSwap/Backups any more." else "Turn on All files access to open this backup.")
+            return
+        }
+        val found = engine.installed()
+        withContext(Dispatchers.IO) { engine.listed(listOf(info), found) }.single() to found
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        say("Couldn't open the backup: ${Format.problem(e)}")
+        return
+    }
+    if (nav.current === from) nav.push(BackupModel(this, item, installed, onDeleted = {}))
 }

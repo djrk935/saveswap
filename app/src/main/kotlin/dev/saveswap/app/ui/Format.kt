@@ -83,6 +83,20 @@ object Format {
         return time.format(at) to dayYear.format(at)
     }
 
+    /**
+     * A path as the ticket prints it: each 32-digit hex folder (a Switch profile, a 3DS console ID) shortened to its
+     * ends, "7B1A…E8F9", so the folders after it, which name the save, fit. The end of a path is never cut.
+     */
+    fun displayPath(path: String): String = LONG_HEX.replace(path, "$1…$2")
+
+    private val LONG_HEX = Regex("(?<=^|/)([0-9A-Fa-f]{4})[0-9A-Fa-f]{24}([0-9A-Fa-f]{4})(?=/|$)")
+
+    /**
+     * [path] free to break after each "/" (a zero-width space: Android won't break between "/" and a digit, so it cut
+     * folder names in two), with the "…" of a shortened id ([displayPath]) joined to its end.
+     */
+    fun breakable(path: String): String = path.replace("/", "/\u200B").replace("…", "…\u2060")
+
     /** The boxed code a row leads with. */
     fun code(system: GameSystem): String = when (system) {
         GameSystem.SWITCH -> "NSW"

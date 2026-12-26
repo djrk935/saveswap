@@ -144,6 +144,11 @@ class N3dsConvertersTest {
             assertEquals(listOf("$DATA/00000001/main", "$DATA/00000001/sub/a"), plan.writes.map { it.dst.value })
             assertEquals(listOf("$DATA/00000001/stale"), plan.deletes.map { it.value })
             assertEquals(DATA, plan.target.path.value)
+            // The whole unit as it was planned, which the write walks again before it changes anything.
+            assertEquals(
+                setOf("$DATA/00000001/", "$DATA/00000001/main", "$DATA/00000001/stale", "$DATA/00000001.metadata", "$DATA/other.bin"),
+                plan.unitEntries,
+            )
         }
         save.plan(source("00000001"), target()).applyForTest()
         assertEquals(

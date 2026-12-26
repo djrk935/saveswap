@@ -44,9 +44,20 @@ internal fun bottleFolder(bottle: Bottle, rule: BottleRule?): RelPath {
 /** Prefs key of a bottle's nickname: "<emulator key>/bottle/<drive_c path>". */
 internal fun bottleNicknameKey(emulatorKey: String, bottle: Bottle): String = "$emulatorKey/bottle/${bottle.driveC.value}"
 
-/** Design §5.6: the game found inside the bottle, else the user's nickname, else the bottle's own label. */
-internal fun bottleLabel(game: String?, nickname: String?, own: String): String =
-    game?.takeIf { it.isNotBlank() } ?: nickname?.takeIf { it.isNotBlank() } ?: own
+/**
+ * Design §5.6: the user's nickname, else the game found inside when [rule]'s bottles hold one game each (GameHub Lite),
+ * else the bottle's own label. A container with a name file (Winlator, Ludashi) holds several games, so its name stays.
+ */
+internal fun bottleLabel(rule: BottleRule?, scan: SteamEmuScan?, nickname: String?, own: String): String =
+    nickname?.takeIf { it.isNotBlank() }
+        ?: foundGame(scan)?.takeIf { rule?.nameFile == null && it.isNotBlank() }
+        ?: own
+
+/** The games found in a container that holds several (its rule has a name file), A to Z: "DARK SOULS II, ELDEN RING"; else null. */
+internal fun containerGames(rule: BottleRule?, scan: SteamEmuScan?): String? {
+    if (rule?.nameFile == null || scan == null) return null
+    return scan.games.map { it.name }.distinct().sortedBy { it.lowercase() }.joinToString(", ").ifEmpty { null }
+}
 
 /** The game a scan found inside a bottle: the named game of its first save, else the first game folder in drive_c. */
 internal fun foundGame(scan: SteamEmuScan?): String? {

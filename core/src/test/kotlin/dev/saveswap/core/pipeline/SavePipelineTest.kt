@@ -10,6 +10,7 @@ import dev.saveswap.core.convert.WritePlan
 import dev.saveswap.core.fs.LocalVfs
 import dev.saveswap.core.fs.RelPath
 import dev.saveswap.core.fs.Vfs
+import dev.saveswap.core.fs.readBytes
 import dev.saveswap.core.fs.writeBytes
 import dev.saveswap.core.model.UnitKind
 import org.junit.Before
@@ -20,12 +21,17 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -729,5 +735,317 @@ class SavePipelineTest {
         assertEquals(BackupStore.unitId(unit, key), entries[1].unitId)
         assertEquals(unit.value, entries[2].unitPath)
         assertEquals(entries[0].backupPath, entries[2].backupPath)
+    }
+
+    /** One melonDS save name in two data roots: an SD card ROM folder holding [1], an internal one holding [2]. */
+    private fun twoRoots(): Pair<Target, Target> {
+        val save = p("Pokemon Platinum.sav")
+        fun at(folder: String, root: String, bytes: ByteArray): Target {
+            val dir = tmp.newFolder(folder)
+            File(dir, save.value).writeBytes(bytes)
+            return Target(LocalVfs(dir), "melonds", UnitKind.FILE, save, true, "Pokemon Platinum", root = root)
+        }
+        return at("sd", "/storage/ABCD-1234/ROMs/nds", byteArrayOf(1)) to at("internal", "/storage/emulated/0/ROMs/nds", byteArrayOf(2))
+    }
+
+    private fun bytesOf(target: Target) = target.vfs.readBytes(target.path)
+
+    @Test
+    fun twoRootsHoldingTheSameUnitPathKeepTheirOwnBackupsAndUndo() {
+        val (sd, internal) = twoRoots()
+        assertNotEquals(pipeline.backups.backupFolder(sd), pipeline.backups.backupFolder(internal))
+
+        val replaced = pipeline.write(Plans.filePlan(sd, Content.Bytes(byteArrayOf(10))), "Pokemon Platinum.sav")
+        assertEquals(Outcome.APPLIED, replaced.outcome, replaced.toString())
+        assertEquals(sd.root, pipeline.history.read().entries.single().root)
+        // The internal save was never changed: Undo there offers nothing, least of all the SD card's backup.
+        assertNull(pipeline.undoCandidate(internal))
+        assertEquals(Outcome.NOT_CHANGED, pipeline.undo(internal).outcome)
+        assertContentEquals(byteArrayOf(2), bytesOf(internal))
+
+        tick()
+        assertEquals(Outcome.APPLIED, pipeline.write(Plans.filePlan(internal, Content.Bytes(byteArrayOf(20))), "Pokemon Platinum.sav").outcome)
+        tick()
+        // Undo on the SD card puts back its own old save, not the internal one's, and leaves the internal save alone.
+        assertEquals(pipeline.backups.relative(replaced.backup!!), pipeline.undoCandidate(sd)?.path)
+        assertEquals(Outcome.APPLIED, pipeline.undo(sd).outcome)
+        assertContentEquals(byteArrayOf(1), bytesOf(sd))
+        assertContentEquals(byteArrayOf(20), bytesOf(internal))
+    }
+
+    @Test
+    fun restoreRefusesABackupOfAnotherRootAndTakesOneThatNamesNone() {
+        val (sd, internal) = twoRoots()
+        val fromSd = pipeline.write(Plans.filePlan(sd, Content.Bytes(byteArrayOf(10))), "Pokemon Platinum.sav").backup!!
+
+        tick()
+        val refused = pipeline.restore(internal.vfs, fromSd, internal.root)
+        assertEquals(Outcome.NOT_CHANGED, refused.outcome, refused.toString())
+        assertTrue(sd.root!! in refused.failure!!, refused.failure)
+        assertContentEquals(byteArrayOf(2), bytesOf(internal))
+        assertEquals(1, pipeline.history.read().entries.size)
+        val restored = pipeline.restore(sd.vfs, fromSd, sd.root)
+        assertEquals(Outcome.APPLIED, restored.outcome, restored.toString())
+        assertContentEquals(byteArrayOf(1), bytesOf(sd))
+
+        // A backup made before roots were recorded names none: it goes back into the root it is restored into, which
+        // the backup taken first and the history line then name.
+        val old = Target(internal.vfs, internal.emulatorId, internal.kind, internal.path, true, internal.gameKey)
+        tick()
+        val oldBackup = pipeline.write(Plans.filePlan(old, Content.Bytes(byteArrayOf(30))), "Pokemon Platinum.sav").backup!!
+        assertNull(BackupStore.readManifest(oldBackup).root)
+        tick()
+        val fromOld = pipeline.restore(internal.vfs, oldBackup, internal.root)
+        assertEquals(Outcome.APPLIED, fromOld.outcome, fromOld.toString())
+        assertContentEquals(byteArrayOf(2), bytesOf(internal))
+        assertEquals(internal.root, BackupStore.readManifest(fromOld.backup!!).root)
+        assertEquals(internal.root, pipeline.history.read().entries.last().root)
+
+        // Deleting a backup records the root its manifest names.
+        assertEquals(Outcome.APPLIED, pipeline.deleteBackup(fromSd).outcome)
+        assertEquals(sd.root, pipeline.history.read().entries.last().root)
+    }
+
+    private val pendingFile get() = File(saveSwap, "pending.json")
+
+    private fun pendingEntry() = PipelineJson.decodeFromString(HistoryEntry.serializer(), pendingFile.readText())
+
+    private class ProcessDied : RuntimeException("the process died")
+
+    /** Runs [plan] as a write the process dies in once it is writing, right after [harm] (a half-written save). */
+    private fun dieWhileWriting(plan: WritePlan, harm: () -> Unit = {}) {
+        assertFailsWith<ProcessDied> {
+            pipeline.write(plan, "cut.zip") { stage, _ ->
+                if (stage == RunStage.WRITING) {
+                    harm()
+                    throw ProcessDied()
+                }
+            }
+        }
+        assertTrue(pendingFile.isFile)
+    }
+
+    @Test
+    fun pendingJsonHoldsTheRunWhileItWritesAndIsGoneOnceItEnds() {
+        edenUnit()
+        pick()
+        var seen: HistoryEntry? = null
+        val peek = RunListener { stage, _ -> if (stage == RunStage.WRITING) seen = pendingEntry() }
+
+        assertEquals(Outcome.APPLIED, pipeline.write(folderPlan(edenTarget()), "0.zip", peek).outcome)
+        // The run's own history line, all but the result: until the run ends, it counts as cut short.
+        assertEquals(pipeline.history.read().entries.single().copy(result = Outcome.RESTORE_FAILED), seen)
+        assertFalse(pendingFile.exists())
+
+        tick()
+        pick(fill = 40)
+        seen = null
+        val failed = pipeline.write(folderPlan(edenTarget(FlakyVfs(vfs, failWrite = { it == 2 }))), "1.zip", peek)
+        assertEquals(Outcome.RESTORED, failed.outcome, failed.toString())
+        assertEquals(pipeline.history.read().entries.last().copy(result = Outcome.RESTORE_FAILED), seen)
+        assertFalse(pendingFile.exists())
+    }
+
+    @Test
+    fun aRunCutShortIsSettledOnceAndUndoGoesBackToJustBeforeIt() {
+        edenUnit()
+        pick()
+        assertEquals(Outcome.APPLIED, pipeline.write(folderPlan(edenTarget()), "0.zip").outcome)
+        val beforeCut = tree(data)
+        tick()
+        pick(fill = 40)
+        dieWhileWriting(folderPlan(edenTarget())) { File(data, "$unit/a.bin").writeBytes(byteArrayOf(0)) }
+        val cut = pendingEntry()
+        assertEquals(listOf(HistoryAction.REPLACE), actions())
+
+        assertEquals(cut, pipeline.settleInterrupted())
+        assertEquals(listOf(Outcome.APPLIED, Outcome.RESTORE_FAILED), pipeline.history.read().entries.map { it.result })
+        assertEquals(cut, pipeline.history.read().entries.last())
+        assertFalse(pendingFile.exists())
+        assertNull(pipeline.settleInterrupted())
+        assertEquals(2, pipeline.history.read().entries.size)
+
+        // Undo now puts back the save as it was just before the cut-short write, not one change further back.
+        assertEquals(cut.backupPath, pipeline.undoCandidate(edenTarget())?.path)
+        tick()
+        assertEquals(Outcome.APPLIED, pipeline.undo(edenTarget()).outcome)
+        assertEquals(beforeCut, tree(data))
+    }
+
+    @Test
+    fun settlingARunWhoseLineIsRecordedAddsNoSecondLine() {
+        edenUnit()
+        pick()
+        var record = ByteArray(0)
+        val result = pipeline.write(folderPlan(edenTarget()), "0.zip") { stage, _ -> if (stage == RunStage.WRITING) record = pendingFile.readBytes() }
+        assertEquals(Outcome.APPLIED, result.outcome, result.toString())
+        pendingFile.writeBytes(record) // the process died after the history line, before pending.json went
+
+        // The run finished, so nothing is reported as cut short.
+        assertNull(pipeline.settleInterrupted())
+        assertEquals(listOf(Outcome.APPLIED), pipeline.history.read().entries.map { it.result })
+        assertFalse(pendingFile.exists())
+    }
+
+    @Test
+    fun aRunSettlesALeftoverRecordBeforeItStarts() {
+        edenUnit()
+        pick()
+        dieWhileWriting(folderPlan(edenTarget()))
+        val cut = pendingEntry()
+
+        tick()
+        val next = pipeline.write(folderPlan(edenTarget()), "1.zip")
+        assertEquals(Outcome.APPLIED, next.outcome, next.toString())
+        val entries = pipeline.history.read().entries
+        assertEquals(cut, entries.first())
+        assertEquals(listOf(Outcome.RESTORE_FAILED, Outcome.APPLIED), entries.map { it.result })
+        assertFalse(pendingFile.exists())
+    }
+
+    @Test
+    fun anUnreadablePendingRecordIsLeftAndNothingIsWritten() {
+        edenUnit()
+        pick()
+        val before = tree(data)
+        pendingFile.writeText("{\"id\": ")
+        assertNull(pipeline.settleInterrupted())
+
+        val result = pipeline.write(folderPlan(edenTarget()), "0.zip")
+        assertEquals(Outcome.NOT_CHANGED, result.outcome, result.toString())
+        assertTrue("pending.json can't be read" in result.failure!!, result.failure)
+        assertNull(result.backup)
+        assertEquals(before, tree(data))
+        assertEquals(emptyList(), pipeline.history.read().entries)
+        assertEquals("{\"id\": ", pendingFile.readText())
+    }
+
+    @Test
+    fun aRunThatCantRecordItselfBeforeWritingChangesNothingAndKeepsItsBackup() {
+        edenUnit()
+        pick()
+        val before = tree(data)
+        File(saveSwap, "pending.json.tmp").mkdirs() // the file pending.json is written through can't be created
+        val heard = ArrayList<RunStage>()
+
+        val result = pipeline.write(folderPlan(edenTarget()), "0.zip") { stage, _ -> heard += stage }
+
+        assertEquals(Outcome.NOT_CHANGED, result.outcome, result.toString())
+        assertTrue("before writing" in result.failure!!, result.failure)
+        assertTrue(result.backup!!.isFile)
+        assertEquals(before, tree(data))
+        assertEquals(emptyList(), pipeline.history.read().entries)
+        assertFalse(pendingFile.exists())
+        assertEquals(listOf(RunStage.BACKING_UP), heard)
+    }
+
+    @Test
+    fun theListenerHearsBackingUpThenWritingWithTheVerifiedBackup() {
+        edenUnit()
+        pick()
+        val heard = ArrayList<Pair<RunStage, File?>>()
+        val listener = RunListener { stage, backup -> heard += stage to backup }
+
+        val replaced = pipeline.write(folderPlan(edenTarget()), "0.zip", listener)
+        assertTrue(replaced.backup!!.isFile)
+        assertEquals(listOf(RunStage.BACKING_UP to null, RunStage.WRITING to replaced.backup), heard)
+
+        heard.clear()
+        tick()
+        val undone = pipeline.undo(edenTarget(), listener)
+        assertEquals(listOf(RunStage.BACKING_UP to null, RunStage.WRITING to undone.backup), heard)
+
+        heard.clear()
+        tick()
+        val restored = pipeline.restore(vfs, undone.backup!!, listener = listener)
+        assertEquals(Outcome.APPLIED, restored.outcome, restored.toString())
+        assertEquals(listOf(RunStage.BACKING_UP to null, RunStage.WRITING to restored.backup), heard)
+
+        // No verified backup: the run stops before WRITING.
+        heard.clear()
+        tick()
+        pick(fill = 40)
+        val failed = pipeline.write(folderPlan(edenTarget(FlakyVfs(vfs, failReads = true))), "1.zip", listener)
+        assertEquals(Outcome.NOT_CHANGED, failed.outcome, failed.toString())
+        assertEquals(listOf<Pair<RunStage, File?>>(RunStage.BACKING_UP to null), heard)
+    }
+
+    @Test
+    fun runsNeverOverlapEvenThroughTwoPipelines() {
+        edenUnit()
+        pick()
+        file("backup/Game.dsv", byteArrayOf(1))
+        val card = Target(vfs, "drastic", UnitKind.FILE, p("backup/Game.dsv"), true, "Game")
+        val other = SavePipeline(saveSwap, cache, clock) // as when a relaunched app builds a new one while a run goes on
+        val writing = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val othersMoved = CountDownLatch(2)
+        try {
+            val first = thread {
+                pipeline.write(folderPlan(edenTarget()), "0.zip") { stage, _ ->
+                    if (stage == RunStage.WRITING) {
+                        writing.countDown()
+                        release.await(10, TimeUnit.SECONDS)
+                    }
+                }
+            }
+            assertTrue(writing.await(10, TimeUnit.SECONDS))
+            var settled: HistoryEntry? = null
+            val others = listOf(
+                thread {
+                    settled = other.settleInterrupted()
+                    othersMoved.countDown()
+                },
+                thread { other.write(Plans.filePlan(card, Content.Bytes(byteArrayOf(2))), "Game.sav") { _, _ -> othersMoved.countDown() } },
+            )
+            // While the first run writes, the second can't start, and a settle can't take its pending.json for a cut-short run.
+            assertFalse(othersMoved.await(300, TimeUnit.MILLISECONDS))
+            assertEquals(2L, othersMoved.count)
+            release.countDown()
+            (others + first).forEach { it.join(10_000) }
+            assertNull(settled)
+            assertEquals(listOf(Outcome.APPLIED, Outcome.APPLIED), pipeline.history.read().entries.map { it.result })
+            assertContentEquals(byteArrayOf(2), File(data, "backup/Game.dsv").readBytes())
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
+    fun aFolderPlanWhoseUnitChangedAfterPlanningIsRefusedBeforeAnyBackup() {
+        edenUnit()
+        pick()
+        val plan = folderPlan(edenTarget())
+        assertEquals(
+            setOf("$unit/.yuzu_save_size", "$unit/a.bin", "$unit/empty/", "$unit/old/", "$unit/old/stale.bin", "$unit/sub"),
+            plan.unitEntries,
+        )
+        file("$unit/slot2.bin", byteArrayOf(6)) // the emulator saved to a new slot after the preview was made
+        val before = tree(data)
+        val heard = ArrayList<RunStage>()
+
+        val result = pipeline.write(plan, "0.zip") { stage, _ -> heard += stage }
+
+        assertEquals(Outcome.NOT_CHANGED, result.outcome, result.toString())
+        assertTrue("changed after the preview" in result.failure!!, result.failure)
+        assertNull(result.backup)
+        assertEquals(emptyList(), heard)
+        assertEquals(before, tree(data))
+        assertEquals(emptyList(), File(saveSwap, "Backups").walkTopDown().filter { it.isFile }.toList())
+        assertEquals(emptyList(), pipeline.history.read().entries)
+
+        // A new plan sees the new file, and the replace takes it out.
+        assertEquals(Outcome.APPLIED, pipeline.write(folderPlan(edenTarget()), "0.zip").outcome)
+        assertFalse(File(data, "$unit/slot2.bin").exists())
+        // A save that can't be walked any more can't be compared either.
+        val gone = folderPlan(edenTarget())
+        File(data, "$unit").deleteRecursively()
+        val refused = pipeline.write(gone, "0.zip")
+        assertEquals(Outcome.NOT_CHANGED, refused.outcome)
+        assertTrue(refused.failure!!.startsWith("Can't read the current save"), refused.failure)
+        // A file unit is rewritten whole, so its plan has nothing to compare.
+        file("backup/Game.dsv", byteArrayOf(1))
+        val card = Target(vfs, "drastic", UnitKind.FILE, p("backup/Game.dsv"), true, "Game")
+        assertNull(Plans.filePlan(card, Content.Bytes(byteArrayOf(2))).unitEntries)
     }
 }

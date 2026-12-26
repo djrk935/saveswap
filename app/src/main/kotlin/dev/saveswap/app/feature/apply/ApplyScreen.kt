@@ -28,6 +28,7 @@ import dev.saveswap.app.ui.components.Ticket
 import dev.saveswap.app.ui.components.ToggleKind
 import dev.saveswap.app.ui.components.ToggleRow
 import dev.saveswap.app.ui.components.Tone
+import dev.saveswap.app.ui.components.rememberStuckNote
 import dev.saveswap.app.ui.theme.Palette
 import dev.saveswap.app.ui.theme.focusRing
 
@@ -49,6 +50,8 @@ interface ApplyActions {
 
     fun openBackups() {}
 
+    fun openBackup() {}
+
     fun confirmSecond() {}
 
     fun dismissSecond() {}
@@ -56,14 +59,22 @@ interface ApplyActions {
 
 /**
  * The Replace ticket: FROM, TO and the backup stub, then what stands between the user and the write (a block, the
- * emulator-closed check, the plan's warnings) and the action; while it runs, progress; after it, the result, with
- * the stub torn off on success. [onOpenEmulator] is set when the emulator can be launched.
+ * emulator-closed check, another change being written, the plan's warnings) and the action; while it runs, the step
+ * it is on; after it, the result, with the stub torn off on success, where it opens its backup. [onOpenEmulator] is
+ * set when the emulator can be launched.
  */
 @Composable
 fun ApplyScreen(state: ApplyUi, on: ApplyActions, onOpenEmulator: (() -> Unit)? = null) {
     ScreenColumn {
-        // A D-pad stop that scrolls the ticket back into view (731x411); not once torn, where its ring would cross the stub.
-        Ticket(state.fields, state.stub, torn = state.torn, if (state.torn) Modifier else Modifier.focusRing().focusable())
+        // A D-pad stop that scrolls the ticket back into view (731x411); not once torn, where its ring would cross the
+        // stub. A torn stub with a backup is a stop of its own that opens it; focus still starts on Done.
+        Ticket(
+            state.fields,
+            state.stub,
+            torn = state.torn,
+            if (state.torn) Modifier else Modifier.focusRing().focusable(),
+            onStubClick = if (state.torn && state.hasBackup) on::openBackup else null,
+        )
         when (state.phase) {
             ApplyPhase.PREVIEW -> {
                 Warning(state.warning)
@@ -109,6 +120,15 @@ private fun Preview(state: ApplyUi, on: ApplyActions) {
         )
     } else {
         ClosedCheck(state, on)
+        if (state.busy) {
+            // Focusable, so it holds the D-pad while the action is off.
+            QuietLine(
+                listOfNotNull("Another change is still being written. This one can go ahead when it's done.", rememberStuckNote()).joinToString(" "),
+                Modifier.lead(state.lead == ApplyLead.WAIT).focusRing().focusable(),
+            ) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = Palette.Marigold, trackColor = Palette.Surface2, strokeWidth = 2.dp)
+            }
+        }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PrimaryButton(state.action, on::act, Modifier.lead(state.lead == ApplyLead.ACTION), icon = state.icon, enabled = state.canAct)
@@ -149,8 +169,8 @@ private fun ClosedCheck(state: ApplyUi, on: ApplyActions) {
 }
 
 @Composable
-private fun QuietLine(text: String, leading: @Composable () -> Unit) {
-    Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun QuietLine(text: String, modifier: Modifier = Modifier, leading: @Composable () -> Unit) {
+    Row(modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         leading()
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink2)
     }
@@ -159,9 +179,12 @@ private fun QuietLine(text: String, leading: @Composable () -> Unit) {
 @Composable
 private fun Working(state: ApplyUi) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        BusyButton(state.action)
+        BusyButton(stageLabel(state.action, state.stage))
         Text(
-            "SaveSwap is backing up the current save, then writing and checking every file. Keep it open until it's done.",
+            listOfNotNull(
+                "SaveSwap is backing up the current save, then writing and checking every file. Keep it open until it's done.",
+                rememberStuckNote(),
+            ).joinToString(" "),
             Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
             color = Palette.Ink2,
@@ -180,23 +203,20 @@ private fun Result(state: ApplyUi, result: ApplyResult, on: ApplyActions, onOpen
                 Text(result.body, style = MaterialTheme.typography.bodyMedium, color = Palette.Ink2)
             }
         }
+        result.historyNote?.let { Notice("Undo may not find this change", body = it, tone = Tone.MARIGOLD) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PrimaryButton("Done", on::done, Modifier.lead(state.lead == ApplyLead.DONE))
+            if (onOpenEmulator != null) SecondaryButton("Open ${state.emulator}", onOpenEmulator, icon = Ic.open)
+        }
     } else {
-        Notice(
-            result.title,
-            body = result.body,
-            tone = Tone.RED,
-            action = if (result.openBackups) {
-                { SecondaryButton("Open Backups", on::openBackups, icon = Ic.backups) }
-            } else {
-                null
-            },
-        )
-    }
-    result.historyNote?.let { Notice("Undo may not find this change", body = it, tone = Tone.MARIGOLD) }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        PrimaryButton("Done", on::done, Modifier.lead(state.lead == ApplyLead.DONE))
-        if (result.success && onOpenEmulator != null) SecondaryButton("Open ${state.emulator}", onOpenEmulator, icon = Ic.open)
-        if (result.canRetry) SecondaryButton("Try again", on::retry, icon = Ic.refresh)
+        // The ways out sit beside the words: at 731x411 the ticket, its stub header and Done then fit without scrolling.
+        Notice(result.title, body = result.body, tone = Tone.RED, actionBeside = true) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PrimaryButton("Done", on::done, Modifier.lead(state.lead == ApplyLead.DONE))
+                if (result.canRetry) SecondaryButton("Try again", on::retry, icon = Ic.refresh)
+                if (result.openBackups) SecondaryButton("Open Backups", on::openBackups, icon = Ic.backups)
+            }
+        }
     }
 }
 

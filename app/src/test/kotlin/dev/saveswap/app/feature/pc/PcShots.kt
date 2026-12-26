@@ -2,9 +2,13 @@ package dev.saveswap.app.feature.pc
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -97,9 +101,11 @@ class PcShots : ShotTest() {
     @Test
     fun pcAppReadOnly() = shoot("pc-app-readonly") {
         val notes = listOf("SaveSwap needs Winlator's file provider. If you turned it off in Winlator's settings, turn it back on and restart Winlator.")
+        // Containers keep their own names; the games found in each go under it.
         val rows = listOf(
-            BottleRow("0/files/imagefs/home/xuser-1/.wine/drive_c", "Hollow Knight", "files/imagefs/home/xuser-1", "1 save", "Dec 21"),
-            BottleRow("0/files/imagefs/home/xuser-2/.wine/drive_c", "Container 2", "files/imagefs/home/xuser-2", "0 saves", "–"),
+            BottleRow("0/files/imagefs/home/xuser-1/.wine/drive_c", "Main", "files/imagefs/home/xuser-1", "2 saves", "Dec 21", games = "DARK SOULS II, ELDEN RING"),
+            BottleRow("0/files/imagefs/home/xuser-2/.wine/drive_c", "Old DX9", "files/imagefs/home/xuser-2", "1 save", "Nov 30", games = "DARK SOULS II"),
+            BottleRow("0/files/imagefs/home/xuser-3/.wine/drive_c", "Container 3", "files/imagefs/home/xuser-3", "0 saves", "–"),
         )
         PcAppShot(PcAppUi.Loaded(rows, notes, ""), app = "Winlator Cmod / Ludashi", readOnly = true)
     }
@@ -167,6 +173,24 @@ class PcShots : ShotTest() {
 
     @Test
     fun saveGone() = shoot("steam-save-gone") { SaveShot(goneSave) }
+
+    /** While another change is written Replace, Export and Undo wait; the notice holds the D-pad until Replace takes it back. */
+    @Test
+    fun saveWriting() {
+        var writing by mutableStateOf(false)
+        shoot("steam-save-writing", keyboard = true, act = {
+            val replace = compose.onNodeWithText("Replace with a newer save…")
+            replace.assertIsFocused()
+            writing = true
+            compose.waitForIdle()
+            listOf("Replace with a newer save…", "Export", "Undo last replace").forEach { compose.onNodeWithText(it).assertIsNotEnabled() }
+            compose.onNode(isFocused(), useUnmergedTree = true).assert(hasAnyDescendant(hasText("Another change is still being written")))
+            writing = false
+            compose.waitForIdle()
+            replace.assertIsFocused()
+            writing = true
+        }) { SaveShot(SaveUi(saveFacts, null, null, gone = false, exporting = false, undo = undoStub, writing = writing)) }
+    }
 
     @Test
     fun saveGoneFocus() = shoot("steam-save-gone-focus", keyboard = true, act = {
@@ -239,6 +263,25 @@ class PcShots : ShotTest() {
         // The pickers are off: the notice that says why leads.
         compose.onNode(isFocused(), useUnmergedTree = true).assert(hasAnyDescendant(hasText("Writes are off for now")))
     }) { SteamShot(PickStep.Waiting, block = UNCHECKED) }
+
+    /** While another change is written the pickers wait, and the D-pad moves from them to the notice and back. */
+    @Test
+    fun steamWriting() {
+        var writing by mutableStateOf(false)
+        shoot("steam-pick-writing", keyboard = true, act = {
+            val pick = compose.onNodeWithText("Pick a file or zip")
+            pick.assertIsFocused()
+            writing = true
+            compose.waitForIdle()
+            pick.assertIsNotEnabled()
+            compose.onNodeWithText("Pick a folder").assertIsNotEnabled()
+            compose.onNode(isFocused(), useUnmergedTree = true).assert(hasAnyDescendant(hasText("Another change is still being written")))
+            writing = false
+            compose.waitForIdle()
+            pick.assertIsFocused()
+            writing = true
+        }) { SteamShot(PickStep.Waiting, writing = writing) }
+    }
 }
 
 private fun emptyApp() = PcAppUi.Loaded(
@@ -301,8 +344,11 @@ private fun LudusaviShot(step: PickStep) {
 }
 
 @Composable
-private fun SteamShot(step: PickStep, block: String? = null) {
+private fun SteamShot(step: PickStep, block: String? = null, writing: Boolean = false) {
     ShellFrame(title = "Replace a Steam-emulator save", subtitle = "$GAMEHUB › ELDEN RING", selected = Section.EMULATORS, onSelect = {}, onBack = {}) {
-        PickScreen(step, block, STEAM_INTRO, steamPcHints(Catalog.bundled().steamEmulatorRoots), noPicker, rememberLazyListState(), remember { FocusMemory() }, onChoose = {})
+        PickScreen(
+            step, block, STEAM_INTRO, steamPcHints(Catalog.bundled().steamEmulatorRoots), noPicker, rememberLazyListState(), remember { FocusMemory() },
+            onChoose = {}, writing = writing,
+        )
     }
 }

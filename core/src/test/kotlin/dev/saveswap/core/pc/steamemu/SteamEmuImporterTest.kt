@@ -140,6 +140,11 @@ class SteamEmuImporterTest {
         assertTrue(plan.target.vfs === thorVfs)
         assertEquals(setOf("keep.ini", "remote/new.sav"), plan.writes.map { it.dst.relativeTo(target).value }.toSet())
         assertEquals(setOf("stale.txt", "remote/old.sav", "remote/gone/x.bin"), plan.deletes.map { it.relativeTo(target).value }.toSet())
+        // The unit as previewed: the write walks it again and refuses if it changed since.
+        assertEquals(
+            setOf("remote/", "remote/old.sav", "keep.ini", "stale.txt", "remote/gone/", "remote/gone/x.bin").map { "$target/$it" }.toSet(),
+            plan.unitEntries,
+        )
         assertEquals(emptyList(), plan.warnings)
         assertFalse(plan.needsSecondConfirm)
         plan.validate()
@@ -148,6 +153,16 @@ class SteamEmuImporterTest {
         assertEquals(setOf("keep.ini", "remote/new.sav"), unitFiles(target))
         assertEquals("v2", File(tmp.root, "thor/$codex/335300/keep.ini").readText())
         assertEquals("other game", File(tmp.root, "thor/$codex/570/remote/other.sav").readText())
+    }
+
+    @Test
+    fun theTargetNamesTheDataRootTheBottleIsIn() {
+        put("thor/$codex/335300/a")
+        put("src/pick/335300/a")
+        val source = source("pick/335300")
+        val root = "/storage/emulated/0/Android/data/gamehub.lite"
+        assertEquals(root, importer.plan(source, importer.detect(source)!!, bottle, target, true, "gamehub.lite", root).target.root)
+        assertNull(plan("pick/335300").target.root)
     }
 
     @Test
@@ -175,6 +190,7 @@ class SteamEmuImporterTest {
 
         assertFalse(plan.target.exists)
         assertEquals(emptyList(), plan.deletes)
+        assertNull(plan.unitEntries)
         assertEquals(listOf(target, target.child("remote")), plan.mkdirs)
         assertTrue(plan.warnings.single().contains("users/Public/Documents/Steam/CODEX"), plan.warnings.toString())
         plan.validate()
