@@ -149,3 +149,11 @@ The design behind it is in [`docs/2026-12-25-saveswap-design.md`](docs/2026-12-2
 The biggest help right now is **real-device reports**. If you try it, open an
 [issue](../../issues) and say which emulator and app version you used, whether it showed **Ready**, and
 whether a swap worked. Screenshots help a lot.
+
+---
+
+## License
+
+SaveSwap is released under the [MIT License](LICENSE). The bundled Archivo font
+([SIL Open Font License](app/src/main/assets/licenses/archivo-OFL.txt)) and Material Symbols icons
+([Apache License 2.0](app/src/main/assets/licenses/material-symbols-LICENSE.txt)) keep their own licenses.
