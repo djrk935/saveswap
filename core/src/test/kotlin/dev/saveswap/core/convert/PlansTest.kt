@@ -2,6 +2,9 @@ package dev.saveswap.core.convert
 
 import dev.saveswap.core.fs.LocalVfs
 import dev.saveswap.core.fs.RelPath
+import dev.saveswap.core.fs.SubVfs
+import dev.saveswap.core.fs.VfsException
+import dev.saveswap.core.fs.readBytes
 import dev.saveswap.core.fs.writeBytes
 import dev.saveswap.core.model.UnitKind
 import org.junit.Rule
@@ -40,6 +43,27 @@ class PlansTest {
         assertEquals(listOf("unit/sub"), plan.mkdirs.map { it.value }) // unit/empty already exists
         assertEquals(listOf("unit/a.bin", "unit/sub/b.bin"), plan.writes.map { it.dst.value })
         assertTrue(plan.writes.all { (it.content as Content.FromSource).length < 0 })
+
+        plan.applyForTest()
+        val tree = Plans.sourceTree(Source(dst, p("unit"), "unit"))
+        assertEquals(
+            listOf(".yuzu_save_size", "a.bin", "k/.yuzu_save_size", "sub/b.bin"),
+            tree.files.map { tree.relative(it).value }.sorted(),
+        )
+        assertEquals(listOf("empty", "k", "sub"), tree.folders.map { it.value }.sorted())
+        assertEquals(listOf<Byte>(2, 2), dst.readBytes(p("unit/sub/b.bin")).toList())
+    }
+
+    @Test
+    fun subVfsIsRootedAtItsFolder() {
+        val dst = vfs("dst")
+        dst.mkdirs(p("nand/user"))
+        val sub = SubVfs(dst, p("nand"))
+        sub.writeBytes(p("user/x"), byteArrayOf(7))
+        assertEquals("user/x", sub.list(p("user")).single().path.value)
+        assertEquals(RelPath.ROOT, sub.stat(RelPath.ROOT)!!.path)
+        assertEquals(listOf<Byte>(7), dst.readBytes(p("nand/user/x")).toList())
+        assertFailsWith<VfsException> { sub.delete(RelPath.ROOT) }
     }
 
     @Test
