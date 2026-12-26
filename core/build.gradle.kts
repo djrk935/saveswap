@@ -3,6 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    // Lets the app's lint check core's code against minSdk 30 (checkDependencies).
+    alias(libs.plugins.android.lint)
 }
 
 java {

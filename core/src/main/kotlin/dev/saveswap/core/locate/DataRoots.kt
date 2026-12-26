@@ -89,6 +89,7 @@ private const val MAX_CONFIG_BYTES = 1L shl 20
 
 // The Eden family's settings file below the emulator's user folder [VERIFIED in research: <root>/config/config.ini].
 private const val EDEN_CONFIG = "config/config.ini"
+//noinspection SdCardPath: these are the aliases being mapped to INTERNAL_STORAGE, not paths to use
 private val ALIASES = listOf("/sdcard", "/storage/self/primary", "/mnt/sdcard")
 
 /** [path] without empty segments or a trailing '/', aliases mapped; null unless it is absolute with no "." or ".." segment. */

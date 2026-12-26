@@ -14,7 +14,9 @@
     <!-- Package visibility per catalog package, not QUERY_ALL_PACKAGES (design §5.3). -->
     <queries>
         <package android:name="dev.eden.eden_emulator" />
+        <package android:name="dev.eden.eden_emulator.nightly" />
         <package android:name="com.miHoYo.Yuanshen" />
+        <package android:name="com.miHoYo.Yuanshen.nightly" />
         <package android:name="dev.legacy.eden_emulator" />
         <package android:name="dev.legacy.eden_emulator.nightly" />
         <package android:name="dev.igawa6.edenduo" />
@@ -55,12 +57,16 @@
         <package android:name="gamehub.lite" />
         <package android:name="com.antutu.benchmark.full" />
         <package android:name="com.ludashi.aibench" />
+        <package android:name="com.ludashi.benchmark" />
         <package android:name="com.tencent.ig" />
         <package android:name="com.winlator.cmod" />
         <package android:name="app.gamenative" />
+        <package android:name="app.gamenative.gold" />
         <package android:name="com.xiaoji.egggame" />
         <package android:name="com.winlator" />
+        <package android:name="com.winlator.vanilla" />
         <package android:name="com.virtualapplications.play" />
+        <package android:name="org.kenjinx.android" />
         <package android:name="moe.shizuku.privileged.api" />
         <intent>
             <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
